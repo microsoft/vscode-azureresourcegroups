@@ -130,7 +130,7 @@ async function findLatestDeployResult(): Promise<vscode.Uri | undefined> {
  * the session it names has no result file yet.
  */
 async function findActiveSessionDeployResult(matches: readonly vscode.Uri[]): Promise<vscode.Uri | undefined> {
-    const pointers = await vscode.workspace.findFiles(APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB, null);
+    const pointers = await findProjectFiles(APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB);
 
     for (const pointer of pointers) {
         let activeSessionId: string | undefined;
