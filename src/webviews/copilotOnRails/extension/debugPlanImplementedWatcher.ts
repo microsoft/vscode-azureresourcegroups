@@ -5,7 +5,7 @@
 
 import { AzExtFsExtra, callWithTelemetryAndErrorHandling, type IActionContext } from "@microsoft/vscode-azext-utils";
 import * as vscode from "vscode";
-import { createProjectPlanFileWatcher, DEBUG_PLAN_FILE_GLOB } from "../../../tree/project/projectPlanFiles";
+import { createProjectPlanFileWatcher, DEBUG_PLAN_FILE_GLOB, findProjectFiles } from "../../../tree/project/projectPlanFiles";
 import { CopilotOnRailsContext } from "../../../utils/copilotOnRails/CopilotOnRailsContext";
 import { callWithDiagnosticsAndTelemetryHandling, corId } from "../../../utils/copilotOnRails/telemetryUtils";
 import { getDebugPlanStatus, LocalDebugPlanStatus, parseLocalDebugPlanMarkdown, type LocalPlanData } from "../views/utils/parseLocalDebugPlanMarkdown";
@@ -35,7 +35,7 @@ const DEBUG_PLAN_SETTLE_MS = 5000;
 
 let watcher: vscode.FileSystemWatcher | undefined;
 let recordTimer: NodeJS.Timeout | undefined;
-let extensionContext: vscode.ExtensionContext | undefined;
+let extensionContext: Pick<vscode.ExtensionContext, 'workspaceState' | 'subscriptions'> | undefined;
 /**
  * In-process copy of the persisted {@link STATE_IMPLEMENTED_RECORDED} flag, so overlapping
  * create/change watcher events can't each record before the persisted write completes.
@@ -46,7 +46,7 @@ let implementedRecorded = false;
  * Wires up the implemented plan watcher and resumes any run that
  * was already in flight when the window (re)loaded
  */
-export function registerDebugPlanImplementedWatcher(context: vscode.ExtensionContext): void {
+export function registerDebugPlanImplementedWatcher(context: Pick<vscode.ExtensionContext, 'workspaceState' | 'subscriptions'>): void {
     extensionContext = context;
     implementedRecorded = context.workspaceState.get<boolean>(STATE_IMPLEMENTED_RECORDED) === true;
     context.subscriptions.push({ dispose: () => disposeWatcher() });
@@ -181,7 +181,7 @@ function disposeWatcher(): void {
 }
 
 async function readDebugPlan(): Promise<string | undefined> {
-    const [uri] = await vscode.workspace.findFiles(DEBUG_PLAN_FILE_GLOB, undefined, 1);
+    const [uri] = await findProjectFiles(DEBUG_PLAN_FILE_GLOB);
     if (!uri) {
         return undefined;
     }
