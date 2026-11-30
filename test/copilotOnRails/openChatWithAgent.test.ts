@@ -55,6 +55,59 @@ suite('Copilot on Rails agent chat launch', () => {
         }
     });
 
+    for (const rejectTemporaryModel of [false, true]) {
+        test(`launches without a per-agent command and ${rejectTemporaryModel ? 'retries without a model' : 'uses GPT Sol'} for a legacy selection`, async () => {
+            const originalContext = Object.getOwnPropertyDescriptor(ext, 'context');
+            const originalExecuteCommand = commands.executeCommand;
+            const originalGetCommands = commands.getCommands;
+            const originalSelectChatModels = lm.selectChatModels;
+            const state = new Map<string, unknown>();
+            const calls: [string, unknown][] = [];
+            let discoveryCalls = 0;
+            Object.defineProperty(ext, 'context', {
+                configurable: true,
+                value: {
+                    globalState: { get: () => undefined },
+                    workspaceState: {
+                        get: (key: string) => state.get(key),
+                        update: async (key: string, value: unknown) => { state.set(key, value); },
+                    },
+                },
+            });
+            commands.getCommands = async () => [];
+            lm.selectChatModels = async () => { discoveryCalls++; return []; };
+            const expected = { mode: 'azure-project-plan', query: 'Continue the project', waitForRequestAcceptance: true };
+            commands.executeCommand = (async (command: string, options?: ReturnType<typeof buildAgentChatOpenOptions>) => {
+                calls.push([command, options]);
+                return rejectTemporaryModel && options?.query && options.modelSelector ? false : undefined;
+            }) as typeof commands.executeCommand;
+            try {
+                const legacyModel = 'Claude Sonnet 5 (copilot)';
+                await recordModel(legacyModel);
+                const context = await createTestActionContext();
+                assert.strictEqual(await launchAgentChat(context, expected.mode, expected.query), true, context.telemetry.properties.chatLaunchError);
+                assert.strictEqual(discoveryCalls, 0);
+                assert.deepStrictEqual(calls, [
+                    ['workbench.action.chat.open', undefined],
+                    ['workbench.action.chat.newChat', undefined],
+                    ['workbench.action.chat.open', { mode: expected.mode }],
+                    ['workbench.action.chat.open', { ...expected, modelSelector: { id: 'gpt-6.1-sol', vendor: 'agent-host-copilotcli' } }],
+                    ...(rejectTemporaryModel ? [['workbench.action.chat.open', expected]] : []),
+                ]);
+                assert.strictEqual(getSessionModel(), legacyModel);
+            } finally {
+                commands.executeCommand = originalExecuteCommand;
+                commands.getCommands = originalGetCommands;
+                lm.selectChatModels = originalSelectChatModels;
+                if (originalContext) {
+                    Object.defineProperty(ext, 'context', originalContext);
+                } else {
+                    Reflect.deleteProperty(ext, 'context');
+                }
+            }
+        });
+    }
+
     for (const firstResult of ['accepted', 'rejected', 'throws', 'fallbackRejected', 'fallbackThrows'] as const) {
         test(`starts with GPT-6.1 Sol despite broken discovery and handles ${firstResult}`, async () => {
             const originalContext = Object.getOwnPropertyDescriptor(ext, 'context');

@@ -176,6 +176,10 @@ retries once without a model override, using the current Chat model. An accepted
 **VS Code default** for subsequent phases. If both attempts fail, the flow reports a normal launch error
 and leaves the create view open. You can change the model in VS Code Chat.
 
+While the picker is hidden, resuming an older project with a saved named model uses the same
+GPT-6.1 Sol attempt and selector-free retry. The saved choice stays intact for when model
+discovery is available again.
+
 <p align="center">
   <img src="images/copilot-create-project/03-create-project-prompt.png" alt="Create with Copilot prompt view" />
 </p>
@@ -476,6 +480,13 @@ includes an `**Execution Mode**: auto` metadata row. In autopilot, agents hand o
 `start_project_integrate` → `start_local_development`) and skip the Frontend preview and Next Steps views.
 Project-folder selection still happens before autopilot starts; a non-empty workspace requires choosing a
 new subfolder or an empty folder so unattended generation cannot write over existing content.
+
+When you enable Autopilot from the plan preview, the extension temporarily changes global chat
+permissions and the workspace's Agent Host defaults. It restores those settings if setup fails or
+when the run ends. To stop the current run, click **Autopilot ON** in the status bar. The extension
+asks VS Code to stop the request in the Chat view and opens a fresh chat with the restored defaults.
+If you reopen the old chat, check its permissions before sending another prompt. VS Code retains
+permissions on existing Agent Host sessions.
 
 ---
 

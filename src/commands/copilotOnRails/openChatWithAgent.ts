@@ -24,8 +24,6 @@ const RELOAD_WINDOW_COMMAND_ID = 'workbench.action.reloadWindow';
 const OPEN_CHAT_COMMAND_ID = 'workbench.action.chat.open';
 const NEW_CHAT_COMMAND_ID = 'workbench.action.chat.newChat';
 const OPEN_CHAT_COMMAND_PREFIX = 'workbench.action.chat.open';
-const AGENT_COMMAND_READY_TIMEOUT_MS = 10_000;
-const AGENT_COMMAND_READY_POLL_MS = 100;
 const EXISTING_AGENT_COMMAND_SETTLE_MS = 1_000;
 let agentLaunchInProgress = false;
 let requireWorkspaceTrustReload = false;
@@ -43,7 +41,6 @@ export function registerWorkspaceTrustTracking(): void {
  * modelSelector object that VS Code's chat commands expect.
  */
 export async function resolveModelSelector(displayName: string): Promise<{ id?: string; vendor?: string } | undefined> {
-    // TODO: Remove when https://github.com/microsoft/vscode/issues/340176 gets resolved
     if (!MODEL_PICKER_ENABLED && displayName === TEMPORARY_CHAT_MODEL) {
         return { id: 'gpt-6.1-sol', vendor: 'agent-host-copilotcli' };
     }
@@ -133,7 +130,13 @@ export async function launchAgentChat(context: CopilotOnRailsContext, agentName:
     agentLaunchInProgress = true;
     let usedDefaultModelFallback = false;
     try {
-        const resolvedModel = model ?? getSessionModel();
+        const savedModel = getSessionModel();
+        const requestedModel = model ?? savedModel;
+        // TODO: After https://github.com/microsoft/vscode/issues/340176, match saved Copilot
+        // model labels one-to-one against the catalog and submit the matching Copilot CLI IDs.
+        const useTemporaryModel = !MODEL_PICKER_ENABLED && !!requestedModel
+            && requestedModel !== DEFAULT_CHAT_MODEL && requestedModel !== AUTO_CHAT_MODEL;
+        const resolvedModel = useTemporaryModel ? TEMPORARY_CHAT_MODEL : requestedModel;
         await ensureCopilotHarnessOn({ useAutoModel: resolvedModel === AUTO_CHAT_MODEL });
 
         // Custom-agent commands are registered from the focused chat widget. Open Chat before
@@ -144,14 +147,17 @@ export async function launchAgentChat(context: CopilotOnRailsContext, agentName:
         // files on disk, not chat history, so a clean session keeps each agent focused on its phase.
         await vscode.commands.executeCommand(NEW_CHAT_COMMAND_ID);
 
-        await waitForAgentModeRegistration(agentName);
-        await vscode.commands.executeCommand(getAgentChatOpenCommandId(agentName));
-        await vscode.commands.executeCommand(
-            OPEN_CHAT_COMMAND_ID,
-            buildAgentChatModeOptions(agentName),
-        );
+        const agentCommand = getAgentChatOpenCommandId(agentName);
+        if ((await vscode.commands.getCommands(true)).includes(agentCommand)) {
+            await new Promise(resolve => setTimeout(resolve, EXISTING_AGENT_COMMAND_SETTLE_MS));
+            if ((await vscode.commands.getCommands(true)).includes(agentCommand)) {
+                await vscode.commands.executeCommand(agentCommand);
+            }
+        }
+        // VS Code 1.106 only registers per-mode commands for built-in modes.
+        await vscode.commands.executeCommand(OPEN_CHAT_COMMAND_ID, buildAgentChatModeOptions(agentName));
 
-        setCorProp(context, 'chatModelSelectionSource', !MODEL_PICKER_ENABLED && resolvedModel === TEMPORARY_CHAT_MODEL ? 'temporaryDefault' : resolvedModel === DEFAULT_CHAT_MODEL ? 'default' : model ? 'newlySelected' : (getSessionModel() ? 'previouslySelected' : 'default'));
+        setCorProp(context, 'chatModelSelectionSource', useTemporaryModel ? 'temporaryDefault' : resolvedModel === DEFAULT_CHAT_MODEL ? 'default' : model ? 'newlySelected' : (savedModel ? 'previouslySelected' : 'default'));
 
         const selector = resolvedModel ? await resolveModelSelector(resolvedModel) : undefined;
         setCorProp(context, 'chatModelResolved', !!selector);
@@ -176,13 +182,13 @@ export async function launchAgentChat(context: CopilotOnRailsContext, agentName:
         try {
             await submitRequest(selector);
         } catch (error) {
-            if (MODEL_PICKER_ENABLED || resolvedModel !== TEMPORARY_CHAT_MODEL || !selector) {
+            if (!useTemporaryModel || !selector) {
                 throw error;
             }
             setCorErrorProp(context, 'chatModelFallbackError', parseError(error).message);
             setCorProp(context, 'chatModelFallback', 'default');
             await submitRequest();
-            usedDefaultModelFallback = true;
+            usedDefaultModelFallback = requestedModel === TEMPORARY_CHAT_MODEL;
             setCorProp(context, 'chatModelSelectionSource', 'default');
             setCorProp(context, 'copilotModel', DEFAULT_CHAT_MODEL);
         }
@@ -235,30 +241,6 @@ export function buildAgentChatOpenOptions(
         ...(modelSelector ? { modelSelector } : {}),
         waitForRequestAcceptance: true,
     };
-}
-
-async function waitForAgentModeRegistration(agentName: string): Promise<void> {
-    const commandId = getAgentChatOpenCommandId(agentName);
-    const deadline = Date.now() + AGENT_COMMAND_READY_TIMEOUT_MS;
-    let commandWasAlreadyRegistered = false;
-
-    do {
-        if ((await vscode.commands.getCommands(true)).includes(commandId)) {
-            if (!commandWasAlreadyRegistered) {
-                commandWasAlreadyRegistered = true;
-                await new Promise(resolve => setTimeout(resolve, EXISTING_AGENT_COMMAND_SETTLE_MS));
-                continue;
-            }
-            return;
-        }
-        commandWasAlreadyRegistered = false;
-        await new Promise(resolve => setTimeout(resolve, AGENT_COMMAND_READY_POLL_MS));
-    } while (Date.now() < deadline);
-
-    throw new Error(vscode.l10n.t(
-        'The "{0}" Copilot agent was not registered for the selected chat harness.',
-        agentName,
-    ));
 }
 
 /** Result of {@link prepareAndLaunchAgent}; consumed by {@link launchAgentAndRecordOutcome}. */

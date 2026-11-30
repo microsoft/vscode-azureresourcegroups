@@ -383,7 +383,7 @@ export async function activate(context: vscode.ExtensionContext, perfStats: { lo
     );
 }
 
-export function deactivate(): void {
+export async function deactivate(): Promise<void> {
     ext.diagnosticWatcher?.dispose();
-    void disableAutopilot();
+    await disableAutopilot();
 }
