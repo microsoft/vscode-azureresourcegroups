@@ -23,7 +23,6 @@ import { registerApplicationResourceResolver } from './api/compatibility/registe
 import { registerWorkspaceResourceProvider } from './api/compatibility/registerWorkspaceResourceProvider';
 import { createAzureResourcesHostApi } from './api/createAzureResourcesHostApi';
 import { createWrappedAzureResourcesExtensionApi } from './api/createWrappedAzureResourcesExtensionApi';
-import { registerChatStandInParticipantIfNeeded } from './chat/chatStandIn';
 import { registerMcpTools } from './chat/tools/registerMcpTools';
 import { createCloudConsole } from './cloudConsole/cloudConsole';
 import { registerActivity } from './commands/activities/registerActivity';
@@ -151,7 +150,6 @@ export async function activate(context: vscode.ExtensionContext, perfStats: { lo
         void resumeCreateProjectViewAfterReload();
         survey(context);
 
-        registerChatStandInParticipantIfNeeded(context);
         registerMcpHttpProvider(context, {
             id: mcpServerId,
             serverLabel: mcpServerLabel,

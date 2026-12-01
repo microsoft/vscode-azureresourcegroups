@@ -1,5 +1,9 @@
 # Change Log
 
+## Unreleased
+
+### Removed
+* Remove the `@azure` installation-prompt chat participant, its **Ask @azure** commands and walkthrough step, and the `azureResourceGroups.enableChatStandIn` setting ahead of the Local harness retirement. Copilot on Rails agents and Azure Resources MCP tools are unchanged.
 
 ## 0.13.3 - 2026-11-09
 
