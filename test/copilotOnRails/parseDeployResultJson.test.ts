@@ -501,6 +501,14 @@ suite('parseDeployResultJson', () => {
             assert.deepStrictEqual(result.resources.map(r => [r.type, r.name]), [['App Service Builder app', 'my-app']]);
         });
 
+        test('labels prototype-named resource types as plain text', () => {
+            const result = parseDeployResultJson(builderResult(builderAppId, {
+                resourceResults: [{ type: 'x/__proto__', resourceId: builderAppId, status: 'succeeded' }],
+            }));
+
+            assert.strictEqual(typeof result.resources[0]?.type, 'string');
+        });
+
         test('offers no cleanup command for a reused Builder app this session did not create', () => {
             for (const extra of [
                 { createdResources: undefined },

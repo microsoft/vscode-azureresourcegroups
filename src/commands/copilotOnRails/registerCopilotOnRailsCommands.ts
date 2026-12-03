@@ -114,7 +114,7 @@ export function isDeploymentTarget(value: unknown): value is DeploymentTarget {
     return value === 'azure' || value === 'builder';
 }
 
-async function pickDeploymentTarget(context: CopilotOnRailsContext): Promise<DeploymentTarget> {
+export async function pickDeploymentTarget(context: CopilotOnRailsContext): Promise<DeploymentTarget> {
     const picks: (IAzureQuickPickItem<DeploymentTarget>)[] = [
         {
             label: l10n.t('Azure (full pipeline)'),

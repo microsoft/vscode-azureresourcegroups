@@ -417,6 +417,11 @@
                 "category": "Azure"
             },
             {
+                "command": "copilotOnRails.startDeployment",
+                "title": "%copilotOnRails.startDeployment%",
+                "category": "Azure"
+            },
+            {
                 "command": "copilotOnRails.openRequirementsView",
                 "title": "%copilotOnRails.openRequirementsView%",
                 "category": "Azure"

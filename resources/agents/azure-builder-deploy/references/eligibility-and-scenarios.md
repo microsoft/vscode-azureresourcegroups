@@ -26,7 +26,14 @@ or
 | **S3** | One HTTP server that serves its own UI or API (Node, Python, .NET, PHP) | One `role: web` component at `/` |
 | **S4** | S1–S3 that call existing Azure services (database, storage, AI) | Same manifest; connections are configured on the Builder app, never in `builder.yaml` |
 
-For S4, note in the summary which service connections the user must configure on the Builder app (Portal or CLI); do not create or reconfigure the backing Azure resources.
+For S4, the connections must exist **before** the first deploy, because the app's startup or health check usually needs them. After `builder app create` and before `builder app deploy`:
+
+1. Identify each existing service the app uses and its type (`builder app connections add --help` lists the supported ones: PostgreSQL, Blob Storage, Azure OpenAI, Azure SQL, Cosmos DB, Key Vault, Redis, Service Bus, Event Hubs, Application Insights). Ask the user for the resource's full ARM ID; never guess it.
+2. Read `builder app connections add <service> --help` and show the exact command (prefer `--identity system`, and set the variable names the app's code reads). Run it only after its own approval. It saves pending configuration and doesn't deploy.
+3. If the service needs data-plane access the connection doesn't grant (for example PostgreSQL database grants or an RBAC role on the storage account), show the exact steps from the service's Builder docs and ask the user to do them or approve each one. Don't create or reconfigure the backing resource itself.
+4. Run `builder app connections status --json` and continue to the deploy gate only when every connection is saved. The deploy applies them.
+
+If a service isn't in the supported list, or the user can't provide the resource or the access, S4 is blocked: fall back.
 
 ## Not supported — fall back
 

@@ -24,6 +24,19 @@ Full field reference: <https://builder.appservice.azure.com/docs/reference/build
 - Use an existing, unauthenticated, application-owned health route for `run.healthCheckPath` (for example `/api/health`). If none exists, omit `healthCheckPath`; don't invent one.
 - With mount `/api`, the health path stays `/api/health`; Builder doesn't strip the mount.
 
+## Runtime versions
+
+`platformVersion` must be a major (or Python minor) version that Builder supports, never an SDK patch:
+
+| `platform` | Supported `platformVersion` |
+|---|---|
+| `nodejs` | `22`, `24`, `26` |
+| `python` | `3.13`, `3.14`, `3.15` |
+| `dotnet` | `10`, `11` |
+| `php` | `8.3`, `8.4`, `8.5` |
+
+Pick the version the project declares (`engines.node`, `requires-python`/`.python-version`, `TargetFramework`, `composer.json`) when it's in the table. If the project requires a version outside the table (for example Python 3.12 only, or `net8.0`), it isn't eligible as-is: say so and fall back (X2) rather than retargeting the app. Local `builder manifest validate` doesn't check runtime availability. Check the [runtime reference](https://builder.appservice.azure.com/docs/reference/runtimes/) for this table when the CLI version changes.
+
 ## Examples
 
 **S1, Vite SPA**
@@ -69,7 +82,7 @@ components:
   - name: app
     role: web
     platform: python
-    platformVersion: "3.12"
+    platformVersion: "3.14"
     rootDirectory: .
     path: /
     run:

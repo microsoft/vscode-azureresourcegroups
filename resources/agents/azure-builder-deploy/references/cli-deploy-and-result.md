@@ -18,7 +18,7 @@
 4. Make sure the workspace `.gitignore` has a `.copilot-azure/` line; append it if missing.
 5. Write `.copilot-azure/sessions/{sessionId}/deploy-result.json` with `"status": "in-progress"`, `sessionId`, `deploymentTarget: "appServiceBuilder"`, `region: "westus2"`, and `startedUtc`. This shows the deploy as running in the project tree.
 
-On re-entry, reuse the session `active-session.json` names instead of creating another.
+On re-entry, reuse the session `active-session.json` names only when its `context.json` has `"deployTarget": "appServiceBuilder"`. Otherwise (an `azure-deploy` session, or no context) start a new session, so a Builder run never overwrites another pipeline's `deploy-result.json` or cleanup evidence.
 
 ## CLI checks
 
@@ -135,18 +135,18 @@ Then write `.copilot-azure/sessions/{sessionId}/deployment-summary.md`:
 - The live URL(s) and what you verified.
 - Whether the app requires sign-in (from `builder app auth show`) and who can sign in.
 - The `builder.yaml` scenario (S1–S4) and component list.
-- For S4, the service connections the user must configure on the app.
+- For S4, the connections configured on the app (`builder app connections list`) and their status.
 - The preview/dev-test warning.
-- **Cleanup**, for the user to run when they're done:
+- **Cleanup**, only when this session created the Builder app, for the user to run when they're done:
 
   ```bash
   builder app delete --name "<app>" --subscription "<sub>" --resource-group "<rg>"
   ```
 
-  It asks for confirmation and deletes only the Builder app. If this session created the resource group, say that it still exists and must be removed separately once it holds nothing else.
+  It asks for confirmation and deletes only the Builder app. If this session created the resource group, say that it still exists and must be removed separately once it holds nothing else. When the user reused an existing app, give **no** delete command: say the app existed before this session and was kept.
 - How to redeploy: rerun the same `builder app deploy` command.
 
 ## Handoff
 
 1. Call `open_deploy_result_view` **exactly once**, after both files are final.
-2. In chat, post the live URL, the health result, and the cleanup command. Stop.
+2. In chat, post the live URL and the health result. Include the cleanup command only when this session created the app; for a reused app, say it was kept. Stop.

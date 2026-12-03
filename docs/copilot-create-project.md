@@ -614,7 +614,7 @@ The extension exposes these tools to Copilot through the `vscode-azureresourcegr
 | `start_project_integrate` | Starts the `azure-project-integrate` agent in a new session. |
 | `start_local_development` | Starts the `azure-debug-plan` agent in a new session. |
 | `start_azure_debug_generate` | Starts the `azure-debug-generate` agent in a new session. |
-| `start_deployment` | Starts a deploy agent in a new session. Optional `target` is `"azure"` (default, `azure-deploy`) or `"builder"` (`azure-builder-deploy`). Optional `prompt` replaces the default deploy request. |
+| `start_deployment` | Starts a deploy agent in a new session. Optional `target` is `"azure"` (default, `azure-deploy`) or `"builder"` (`azure-builder-deploy`). Optional `prompt` replaces the default deploy request (Azure target only; the Builder target always uses its own request). |
 | `capture_deployment_inventory` | Snapshots the subscription's Azure resources (baseline before deploy, capture after) and diffs them to record what the session created, classifying each as expected/failed/orphaned/unverified. Report‑only — never deletes. |
 | `open_database_migration_access` | Last‑resort database access for post‑deploy migrations. Adds a **single‑IP** firewall allow rule and records it first, so the extension can remove it even if the session dies. Refuses a server whose public network access is disabled or unconfirmed rather than opening it. |
 | `close_database_migration_access` | Removes the temporary rule that `open_database_migration_access` created and clears its record. Only ever removes rules the extension created, so it can't delete one from the generated infrastructure. |

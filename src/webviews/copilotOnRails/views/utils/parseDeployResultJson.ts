@@ -232,14 +232,14 @@ function pickPrimaryEndpoint(endpoints: DeployResultEndpoint[]): DeployResultEnd
 }
 
 /** Display labels for ARM resource types whose last segment doesn't title-case into something readable. */
-const ARM_TYPE_LABELS: Readonly<Record<string, string>> = {
-    builderapps: 'App Service Builder app',
-};
+const ARM_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+    ['builderapps', 'App Service Builder app'],
+]);
 
 /** Turn an ARM type (`Microsoft.Web/builderApps`) or its last segment into a display label. */
 function armTypeLabel(rawType: string): string {
     const segment = rawType.split('/').pop() ?? rawType;
-    return ARM_TYPE_LABELS[segment.toLowerCase()] ?? titleCase(segment);
+    return ARM_TYPE_LABELS.get(segment.toLowerCase()) ?? titleCase(segment);
 }
 
 /** Extract the resource name and provider type from a full ARM resource ID. */

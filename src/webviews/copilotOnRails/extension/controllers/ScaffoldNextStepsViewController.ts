@@ -6,7 +6,7 @@
 import { callWithTelemetryAndErrorHandling, type IActionContext } from "@microsoft/vscode-azext-utils";
 import * as vscode from "vscode";
 import { ViewColumn } from "vscode";
-import { copilotOnRailsCommandIds } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
+import { copilotOnRailsCommandIds, pickDeploymentTarget } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
 import { ext } from "../../../../extensionVariables";
 import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from "../../../../utils/copilotOnRails/telemetryUtils";
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
@@ -48,12 +48,16 @@ export class ScaffoldNextStepsViewController extends CopilotOnRailsWebviewContro
                             vscode.l10n.t('The project has been scaffolded. Now set up the local debugging environment so I can start building and testing.'),
                         );
                         return;
-                    case 'deploy':
+                    case 'deploy': {
+                        // Pick before disposing so cancelling leaves this view open.
+                        const target = await pickDeploymentTarget(corContext);
                         this.panel.dispose();
                         await vscode.commands.executeCommand(
                             copilotOnRailsCommandIds.startDeployment,
                             vscode.l10n.t('The project has been scaffolded. Now prepare it for deployment to Azure.'),
+                            target,
                         );
+                    }
                         return;
                 }
             });
