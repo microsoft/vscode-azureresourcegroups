@@ -25,6 +25,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { getSupportedModelName, supportedModelNames } from "../src/utils/copilotOnRails/modelSelection.ts";
 import { listEvalAssetFiles, SHARED_FOLDER } from "./src/agent-definition.ts";
+import { runBuilderEligibilityFixtures } from "./src/builderEligibility.ts";
 import { resolveSweepModels } from "./msbench/models.ts";
 
 const scriptDir = import.meta.dirname;
@@ -183,6 +184,43 @@ const contracts: Contract[] = [
         pattern: /"dependsOrder":\s*"sequence",\s*\n\s*"runOptions":\s*\{\s*"instanceLimit":\s*1,\s*"instancePolicy":\s*"silent"\s*\}/,
         grader: "debug-config-structurally-sound (invalidTaskRunOptions)",
     },
+    {
+        // The extension launches the Builder (preview) deploy path by this agent name (#2078).
+        file: "azure-builder-deploy.agent.md",
+        name: "builder-agent-frontmatter",
+        pattern: /^---\r?\n[\s\S]*?^name:\s*azure-builder-deploy\s*$[\s\S]*?^description:\s*\S[\s\S]*?^---/m,
+        grader: "extension launch of the azure-builder-deploy custom agent",
+    },
+    {
+        file: "azure-builder-deploy.agent.md",
+        name: "builder-no-iac-deploy",
+        pattern: /Never run Bicep, Terraform, `azd`, `az deployment`/,
+        grader: "Builder path must not fall into the azure-deploy IaC pipeline (#2077)",
+    },
+    {
+        file: "azure-builder-deploy/instructions.md",
+        name: "builder-fallback-to-azure-deploy",
+        pattern: /\*\*Not eligible:\*\* write nothing, change nothing[\s\S]*?`Use the azure-deploy agent/,
+        grader: "builder-eligibility X1/X2 fixtures (fallback, no partial deploy)",
+    },
+    {
+        file: "azure-builder-deploy/instructions.md",
+        name: "builder-approval-gate",
+        pattern: /## Step 4: Approval gate \(required before any cloud change\)[\s\S]*?\*\*Region\*\*: always `westus2`[\s\S]*?Proceed only on explicit approval/,
+        grader: "no cloud change before user approval (#2077)",
+    },
+    {
+        file: "azure-builder-deploy/instructions.md",
+        name: "builder-local-source-deploy",
+        pattern: /builder app deploy --name <app> --subscription <sub> --resource-group <rg> --source \. --manifest builder\.yaml --json/,
+        grader: "local (non-GitHub) source upload decision recorded on #2076",
+    },
+    {
+        file: "azure-builder-deploy/instructions.md",
+        name: "builder-deploy-result-view",
+        pattern: /`Microsoft\.Web\/builderApps`[\s\S]*?`cleanupCommand`: `builder app delete [\s\S]*?Call `open_deploy_result_view` \*\*once\*\*/,
+        grader: "Deployment results view (parseDeployResultJson) reads the Builder deploy-result.json",
+    },
 ];
 
 /**
@@ -337,6 +375,10 @@ for (const contract of contracts) {
         );
     }
 }
+
+const builderEligibility = runBuilderEligibilityFixtures(repoRoot);
+failures.push(...builderEligibility.failures);
+checked.push(...builderEligibility.checked);
 
 const agentFiles = listFiles(agentsRoot).filter(f => f.endsWith(".md") && f.includes(PLAN));
 for (const rule of consistencyRules) {

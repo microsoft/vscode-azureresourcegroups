@@ -38,6 +38,7 @@ metadata:
 | Optimize existing Azure spend | `azure-cost` |
 | Generate Bicep/Terraform for a known architecture | `azure-prepare` |
 | Validate infrastructure or run preflight checks | `azure-validate` |
+| Dev/test preview deploy of an eligible app to Azure App Service Builder (no IaC) | `azure-builder-deploy`; it hands ineligible apps (Azure Functions, Dockerfiles, multiple APIs, production) back to this agent |
 | Troubleshoot a running Azure deployment | `azure-diagnostics` |
 | Deploy to or manage AKS/Kubernetes directly | `azure-kubernetes` |
 | Look up or list existing Azure resources | `azure-resource-lookup` |

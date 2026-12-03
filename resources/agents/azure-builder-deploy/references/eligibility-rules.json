@@ -1,0 +1,73 @@
+{
+    "schemaVersion": 1,
+    "fallbackAgent": "azure-deploy",
+    "ignoreDirectories": [
+        ".git", ".github", ".vscode", ".azure", ".copilot-azure", "node_modules", ".venv", "venv",
+        "__pycache__", "dist", "build", "out", "bin", "obj", ".next", "coverage", "infra"
+    ],
+    "componentMarkers": ["package.json", "requirements.txt", "pyproject.toml", "*.csproj", "composer.json", "index.html"],
+    "blockers": [
+        {
+            "id": "X1",
+            "reason": "Azure Functions component detected; App Service Builder cannot host Azure Functions.",
+            "files": ["host.json", "function_app.py", "local.settings.json"],
+            "dependencies": ["@azure/functions", "azure-functions", "Microsoft.Azure.Functions.Worker", "Microsoft.Azure.Functions.Worker.Sdk"]
+        },
+        {
+            "id": "X2",
+            "reason": "Container build detected; App Service Builder builds from source, not from a Dockerfile or compose file.",
+            "files": ["Dockerfile", "Dockerfile.*", "*.dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"]
+        },
+        {
+            "id": "X2",
+            "reason": "Java project detected; App Service Builder supports Node.js, Python, .NET, and PHP only.",
+            "files": ["pom.xml", "build.gradle", "build.gradle.kts"]
+        },
+        {
+            "id": "X2",
+            "reason": "Background worker, queue consumer, or scheduler detected; App Service Builder hosts HTTP components only.",
+            "dependencies": ["bull", "bullmq", "agenda", "node-cron", "celery", "rq", "apscheduler", "Hangfire", "Quartz"]
+        }
+    ],
+    "kinds": {
+        "web": {
+            "files": ["composer.json"],
+            "dependencies": [
+                "express", "fastify", "koa", "hono", "@nestjs/core", "next",
+                "fastapi", "flask", "django", "Microsoft.NET.Sdk.Web"
+            ]
+        },
+        "static": {
+            "files": ["index.html"],
+            "dependencies": ["vite", "@angular/core", "astro", "react-scripts", "@vue/cli-service"]
+        }
+    },
+    "platforms": {
+        "package.json": "nodejs",
+        "requirements.txt": "python",
+        "pyproject.toml": "python",
+        "*.csproj": "dotnet",
+        "composer.json": "php"
+    },
+    "shapes": [
+        { "id": "S1", "static": 1, "web": 0, "reason": "One static frontend; deploy as one static component at /." },
+        { "id": "S2", "static": 1, "web": 1, "reason": "One static frontend plus one HTTP API; deploy static at / and web at /api." },
+        { "id": "S3", "static": 0, "web": 1, "reason": "One HTTP server; deploy as one web component at /." }
+    ],
+    "noShape": {
+        "id": "X2",
+        "reason": "No single supported shape: Builder allows at most one static frontend and one public HTTP component, and at least one is required."
+    },
+    "agentChecks": [
+        {
+            "id": "S4",
+            "applies": "The plan or code uses an Azure data or AI service (Storage, PostgreSQL, Azure SQL, Cosmos DB, Redis, Key Vault, Azure OpenAI or AI Foundry).",
+            "verdict": "Eligible only when every such service already exists and the user names it; Builder hosts compute and connects to it. Otherwise fall back."
+        },
+        {
+            "id": "X3",
+            "applies": "The user or plan requires production use, a region other than westus2, or a custom domain.",
+            "verdict": "Not eligible. Fall back, or deploy for dev/test only if the user explicitly accepts the preview limits."
+        }
+    ]
+}

@@ -1,0 +1,70 @@
+{
+    "$comment": "Project trees for the azure-builder-deploy eligibility matrix (#2076). Checked by evals/src/builderEligibility.ts via eval:drift.",
+    "scenarios": [
+        {
+            "id": "S1",
+            "description": "Vite React SPA only",
+            "expect": { "id": "S1", "eligible": true, "components": ["static:web"] },
+            "files": {
+                "web/package.json": "{\"name\":\"web\",\"scripts\":{\"build\":\"vite build\"},\"dependencies\":{\"react\":\"^19.0.0\"},\"devDependencies\":{\"vite\":\"^7.0.0\"}}",
+                "web/index.html": "<!doctype html><div id=\"root\"></div>",
+                "web/public/index.html": "<!doctype html>",
+                "web/node_modules/express/package.json": "{\"name\":\"express\"}",
+                ".azure/project-plan.md": "# Plan\nStatic frontend only."
+            }
+        },
+        {
+            "id": "S2",
+            "description": "Vite frontend plus Express API, with CoR infra folder and root workspace package.json",
+            "expect": { "id": "S2", "eligible": true, "components": ["static:web", "web:api"] },
+            "files": {
+                "package.json": "{\"name\":\"root\",\"private\":true,\"devDependencies\":{\"concurrently\":\"^9.0.0\"}}",
+                "web/package.json": "{\"name\":\"web\",\"devDependencies\":{\"vite\":\"^7.0.0\"}}",
+                "web/index.html": "<!doctype html>",
+                "api/package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"^5.0.0\"}}",
+                "api/server.js": "app.listen(process.env.PORT ?? 8080, '0.0.0.0');",
+                "infra/main.bicep": "targetScope = 'resourceGroup'"
+            }
+        },
+        {
+            "id": "S3",
+            "description": "FastAPI server only",
+            "expect": { "id": "S3", "eligible": true, "components": ["web:."] },
+            "files": {
+                "requirements.txt": "fastapi==0.115.0\nuvicorn[standard]>=0.30\n",
+                "main.py": "from fastapi import FastAPI\napp = FastAPI()"
+            }
+        },
+        {
+            "id": "X1",
+            "description": "Vite frontend plus Azure Functions API (CoR default API)",
+            "expect": { "id": "X1", "eligible": false },
+            "files": {
+                "web/package.json": "{\"name\":\"web\",\"devDependencies\":{\"vite\":\"^7.0.0\"}}",
+                "web/index.html": "<!doctype html>",
+                "api/package.json": "{\"name\":\"api\",\"dependencies\":{\"@azure/functions\":\"^4.0.0\"}}",
+                "api/host.json": "{\"version\":\"2.0\"}",
+                "api/src/functions/items.ts": "app.http('items', {});"
+            }
+        },
+        {
+            "id": "X2-dockerfile",
+            "description": "Express server built from a Dockerfile",
+            "expect": { "id": "X2", "eligible": false },
+            "files": {
+                "package.json": "{\"name\":\"svc\",\"dependencies\":{\"express\":\"^5.0.0\"}}",
+                "Dockerfile": "FROM node:22-alpine\nCMD [\"node\",\"server.js\"]",
+                "server.js": "app.listen(8080);"
+            }
+        },
+        {
+            "id": "X2-two-apis",
+            "description": "Two HTTP APIs exceed one public web component",
+            "expect": { "id": "X2", "eligible": false },
+            "files": {
+                "orders/package.json": "{\"dependencies\":{\"express\":\"^5.0.0\"}}",
+                "billing/requirements.txt": "flask\n"
+            }
+        }
+    ]
+}
