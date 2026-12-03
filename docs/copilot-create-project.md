@@ -476,8 +476,13 @@ For a supported project, the agent:
 For a Builder deployment, the Deployment results view lists the Builder app and shows its cleanup command,
 `builder app delete --name … --subscription … --resource-group …`. The command deletes **only the Builder
 app** and asks for confirmation. The resource group is kept because it may hold other resources. The view
-builds this command only from a valid `Microsoft.Web/builderApps` resource ID in the result's subscription and
-resource group. Otherwise it shows no cleanup command.
+builds this command only from a valid `Microsoft.Web/builderApps` resource ID that the result records as
+created by this session (in `createdResources`), in the result's subscription and resource group. Otherwise,
+including when you reused an existing Builder app, it shows no cleanup command.
+
+Before deploying, the agent checks which workspace files `--source .` would upload and proposes `.gitignore`
+entries for private files such as `.env`, keys, and `local.settings.json`. If the subscription you chose
+differs from the Azure CLI default, the agent passes it explicitly when creating a new resource group.
 
 ## Resuming a session
 

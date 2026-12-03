@@ -594,6 +594,22 @@ function readCandidateResourceIds(plan: Json): string[] {
 }
 
 /**
+ * IDs of Builder apps this deployment created. Only `createdResources[]` entries classified as
+ * `expected` count: `resourceResults[]` also lists an existing app the user chose to reuse, and
+ * deleting that would remove something this session never created.
+ */
+function readCreatedBuilderAppIds(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    return value
+        .filter(isJsonObject)
+        .filter(entry => readString(entry.classification).toLowerCase() === 'expected')
+        .map(entry => readString(entry.resourceId) || readString(entry.id))
+        .filter(id => id.length > 0);
+}
+
+/**
  * True when the artifact was written by the App Service Builder deploy path: it declares the
  * `appServiceBuilder` target or reports a `Microsoft.Web/builderApps` resource.
  */
@@ -657,7 +673,7 @@ export function parseDeployResultJson(content: string): DeployResultData {
 
     const candidateIds = readCandidateResourceIds(plan);
     const cleanupCommand = isBuilderDeployment(plan, candidateIds)
-        ? buildBuilderCleanupCommand(candidateIds, subscriptionId, resourceGroupName)
+        ? buildBuilderCleanupCommand(inventoryUnverified ? [] : readCreatedBuilderAppIds(plan.createdResources), subscriptionId, resourceGroupName)
         : buildCleanupCommand(resourceGroupName);
 
     return {

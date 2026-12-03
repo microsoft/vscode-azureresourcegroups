@@ -490,6 +490,7 @@ suite('parseDeployResultJson', () => {
             resourceGroupName: 'rg-existing',
             deploymentNames: [],
             resourceResults: [{ type: 'Microsoft.Web/builderApps', resourceId, status: 'succeeded' }],
+            createdResources: [{ id: resourceId, type: 'Microsoft.Web/builderApps', classification: 'expected' }],
             ...extra,
         });
 
@@ -498,6 +499,16 @@ suite('parseDeployResultJson', () => {
 
             assert.strictEqual(result.cleanupCommand, 'builder app delete --name "my-app" --subscription "11111111-2222-3333-4444-555555555555" --resource-group "rg-existing"');
             assert.deepStrictEqual(result.resources.map(r => [r.type, r.name]), [['App Service Builder app', 'my-app']]);
+        });
+
+        test('offers no cleanup command for a reused Builder app this session did not create', () => {
+            for (const extra of [
+                { createdResources: undefined },
+                { createdResources: [{ id: builderAppId, type: 'Microsoft.Web/builderApps', classification: 'orphaned' }] },
+                { inventoryUnverified: true },
+            ]) {
+                assert.strictEqual(parseDeployResultJson(builderResult(builderAppId, extra)).cleanupCommand, '', JSON.stringify(extra));
+            }
         });
 
         test('detects a Builder deployment from its resource type even without deploymentTarget', () => {

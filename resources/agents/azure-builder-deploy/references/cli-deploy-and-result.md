@@ -41,7 +41,7 @@ Before the first gate, collect:
 
 - **Sign-in:** `builder account show --json`. If not signed in, ask the user to run `builder login` (add `--tenant <id>` only if they choose a tenant). Browser sign-in is interactive; don't try to script it.
 - **Subscription:** ask the user, or offer the subscription from `.azure/project-plan.md` when present. Never guess.
-- **Resource group:** prefer an existing resource group the user names. Builder doesn't create resource groups. If the user wants a new one, `az group create --name <rg> --location westus2` is the only `az` write allowed, and it needs its own approval.
+- **Resource group:** prefer an existing resource group the user names. Builder doesn't create resource groups. If the user wants a new one, `az group create --subscription "<sub>" --name "<rg>" --location westus2` is the only `az` write allowed, and it needs its own approval. Always pass `--subscription`: the Azure CLI default subscription can differ from the one chosen for Builder.
 - **App name:** lowercase letters, digits, and hyphens; starts with a letter or digit; at most 63 characters. Derive it from the project name; never from `corProjectId`.
 
 Show the preview and dev/test warning once, in the first gate: *App Service Builder is in preview for development and testing, runs in West US 2 only, and has no SLA.*
@@ -55,6 +55,14 @@ builder app create --name "<app>" --subscription "<sub>" --resource-group "<rg>"
 ```
 
 `--yes` here only skips the CLI's interactive coordinate prompts after the chat approval. Do not pass `--repository`: this path deploys local source.
+
+Before the second approval, audit what `--source .` will upload. It packages the workspace minus `.gitignore` rules, so anything not ignored leaves the machine:
+
+1. List the files that would be uploaded (in a Git repository, `git ls-files --cached --others --exclude-standard`; otherwise walk the workspace and apply `.gitignore` yourself).
+2. Look for private files: `.env` and `.env.*` (except a placeholder-only `.env.example`), `local.settings.json`, `*.pem`, `*.key`, `*.pfx`, `*.p12`, `id_rsa*`, `.azure/` (other than files the project plan requires), credential or secret files, and local databases.
+3. If any are found, propose `.gitignore` lines that exclude them, show the diff, and apply only with approval. If the user declines, don't deploy.
+4. For a static component, make sure its output directory holds only public assets.
+5. In the deploy gate, state that the workspace source is uploaded to Azure and which sensitive files are excluded.
 
 After the second approval:
 
@@ -120,7 +128,7 @@ Finalize `.copilot-azure/sessions/{sessionId}/deploy-result.json`. These are the
 - `endpoints`: one entry per public component. Use `web` for the frontend at `/` and `api` for a web component under `/api`. List only URLs you verified or attempted.
 - `deploymentNames` is always `[]`: Builder doesn't create ARM template deployments, so there is nothing for the deployment inventory to track.
 - Include `createdResources` only for an app this session created. If the user picked an existing Builder app, omit `createdResources` and say so in the summary.
-- The Deployment Results view derives the cleanup command (`builder app delete …`) from the validated Builder app ID. It never deletes the resource group.
+- The Deployment Results view derives the cleanup command (`builder app delete …`) only from a validated Builder app ID in `createdResources` with `classification: "expected"`, so a reused app gets no cleanup command. It never deletes the resource group.
 
 Then write `.copilot-azure/sessions/{sessionId}/deployment-summary.md`:
 
