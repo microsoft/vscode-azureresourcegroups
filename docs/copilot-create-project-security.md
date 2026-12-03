@@ -7,7 +7,7 @@ inventory.
 ## Trust boundary
 
 **SDL requirement.** Treat `.azure/*`, `.azure/.preview-temp/*`,
-`.copilot-azure/sessions/*`, and `package.json` files inside the Copilot on Rails user's project workspace
+`.copilot-azure/sessions/*`, `builder.yaml`, and `package.json` files inside the Copilot on Rails user's project workspace
 as untrusted input. Agents may write these files, and users and other workspace tools can edit them. A
 reader can also observe a partial write. Validate data before it influences a path, URL, command, process,
 file operation, HTML node, or SVG node.
@@ -47,6 +47,17 @@ When reading a `package.json` from the user's project workspace, require an obje
 `dependencies`, `devDependencies`, and `scripts` to be object records when present. Preserve entries whose
 values are strings and drop entries with other value types. When key presence changes behavior, use an
 own-property check such as `Object.hasOwn(record, key)` rather than reading through the prototype chain.
+
+## Cleanup commands
+
+The Deployment Results view shows cleanup commands built from `deploy-result.json`. Treat every value in
+them as attacker-controlled, and shell-quote each argument. For an App Service Builder result, derive the
+`builder app delete` command only from a resource ID that matches the full
+`/subscriptions/{guid}/resourceGroups/{rg}/providers/Microsoft.Web/builderApps/{name}` shape and whose
+subscription and resource group equal the result's own `subscriptionId` and `resourceGroupName`. Show no
+command when no ID qualifies. Never fall back to deleting the resource group for a Builder result, because
+the group can hold resources that the deployment didn't create. Emit the command without `--yes`, so the CLI
+still asks for confirmation.
 
 ## Markdown, HTML, and SVG
 

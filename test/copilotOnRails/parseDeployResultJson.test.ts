@@ -479,4 +479,63 @@ suite('parseDeployResultJson', () => {
             assert.deepStrictEqual(result.endpoints.map(e => e.name), ['web']);
         });
     });
+
+    suite('App Service Builder artifact', () => {
+        const subscriptionId = '11111111-2222-3333-4444-555555555555';
+        const builderAppId = `/subscriptions/${subscriptionId}/resourceGroups/rg-existing/providers/Microsoft.Web/builderApps/my-app`;
+        const builderResult = (resourceId: string, extra: Record<string, unknown> = {}) => JSON.stringify({
+            deploymentTarget: 'appServiceBuilder',
+            status: 'succeeded',
+            subscriptionId,
+            resourceGroupName: 'rg-existing',
+            deploymentNames: [],
+            resourceResults: [{ type: 'Microsoft.Web/builderApps', resourceId, status: 'succeeded' }],
+            ...extra,
+        });
+
+        test('deletes only the validated Builder app, never the resource group', () => {
+            const result = parseDeployResultJson(builderResult(builderAppId));
+
+            assert.strictEqual(result.cleanupCommand, 'builder app delete --name "my-app" --subscription "11111111-2222-3333-4444-555555555555" --resource-group "rg-existing"');
+            assert.deepStrictEqual(result.resources.map(r => [r.type, r.name]), [['App Service Builder app', 'my-app']]);
+        });
+
+        test('detects a Builder deployment from its resource type even without deploymentTarget', () => {
+            const result = parseDeployResultJson(JSON.stringify({
+                subscriptionId,
+                resourceGroupName: 'rg-existing',
+                createdResources: [{ id: builderAppId, type: 'Microsoft.Web/builderApps', classification: 'expected' }],
+            }));
+
+            assert.match(result.cleanupCommand, /^builder app delete --name "my-app"/);
+        });
+
+        test('emits no cleanup command when the Builder app ID is missing, malformed, or for another scope', () => {
+            for (const resourceId of [
+                '',
+                `/subscriptions/${subscriptionId}/resourceGroups/rg-existing/providers/Microsoft.Web/builderApps/my-app/../../sites/other`,
+                `/subscriptions/${subscriptionId}/resourceGroups/rg-existing/providers/Microsoft.Web/builderApps/$(whoami)`,
+                `/subscriptions/${subscriptionId}/resourceGroups/rg-existing/providers/Microsoft.Web/sites/my-app`,
+                '/subscriptions/99999999-2222-3333-4444-555555555555/resourceGroups/rg-existing/providers/Microsoft.Web/builderApps/my-app',
+                `/subscriptions/${subscriptionId}/resourceGroups/rg-other/providers/Microsoft.Web/builderApps/my-app`,
+            ]) {
+                const result = parseDeployResultJson(builderResult(resourceId));
+                assert.strictEqual(result.cleanupCommand, '', resourceId);
+            }
+        });
+
+        test('emits no cleanup command when the result omits its subscription or resource group', () => {
+            assert.strictEqual(parseDeployResultJson(builderResult(builderAppId, { subscriptionId: '' })).cleanupCommand, '');
+            assert.strictEqual(parseDeployResultJson(builderResult(builderAppId, { resourceGroupName: undefined })).cleanupCommand, '');
+        });
+
+        test('keeps the resource group cleanup for the Azure pipeline', () => {
+            const result = parseDeployResultJson(JSON.stringify({
+                resourceGroupName: 'rg-azure',
+                resourceResults: [{ type: 'Microsoft.Web/sites', resourceId: `/subscriptions/${subscriptionId}/resourceGroups/rg-azure/providers/Microsoft.Web/sites/app` }],
+            }));
+
+            assert.strictEqual(result.cleanupCommand, 'az group delete -n rg-azure --yes --no-wait');
+        });
+    });
 });

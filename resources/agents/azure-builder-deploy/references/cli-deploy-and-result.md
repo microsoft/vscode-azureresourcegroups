@@ -1,0 +1,141 @@
+# Builder CLI, deployment, and result artifacts
+
+## Session
+
+1. Generate a lowercase UUID as `sessionId` and create `.copilot-azure/sessions/{sessionId}/`.
+2. Write `.copilot-azure/sessions/{sessionId}/context.json`:
+
+   ```json
+   {
+     "sessionId": "<uuid>",
+     "createdUtc": "<ISO 8601 UTC>",
+     "deployTarget": "appServiceBuilder",
+     "intent": { "userPrompt": "<the user's deploy request, verbatim>" }
+   }
+   ```
+
+3. Write `.copilot-azure/sessions/active-session.json` as `{ "activeSessionId": "<uuid>" }`.
+4. Make sure the workspace `.gitignore` has a `.copilot-azure/` line; append it if missing.
+5. Write `.copilot-azure/sessions/{sessionId}/deploy-result.json` with `"status": "in-progress"`, `sessionId`, `deploymentTarget: "appServiceBuilder"`, `region: "westus2"`, and `startedUtc`. This shows the deploy as running in the project tree.
+
+On re-entry, reuse the session `active-session.json` names instead of creating another.
+
+## CLI checks
+
+Run read-only checks and report every missing prerequisite at once:
+
+| Check | Command | Missing? |
+|---|---|---|
+| Node.js 22 or later | `node --version` | Tell the user to install Node.js 22+. |
+| Builder CLI | `builder --version` | Tell the user to install it from the [Builder CLI quickstart](https://builder.appservice.azure.com/docs/quickstarts/builder-cli/) and rerun. **Never install it yourself.** |
+| Flags for this release | `builder app create --help`, `builder app deploy --help` | Use only the flags listed. |
+| .NET runtime 10+ (manifest validation only) | `dotnet --list-runtimes` | Skip local validation and say so. Deploy still works without it. |
+
+When .NET is available, run `builder manifest validate builder.yaml --json`. Validation changes no files and runs no build. Fix only `builder.yaml` errors, show the diff, and validate again. If the errors require restructuring application code, fall back.
+
+## Approval gates
+
+Before **each** Azure-changing command, show exactly what will run and wait for an explicit yes in chat. Creating the app and deploying code are **two separate approvals**. Nothing else counts as approval: not the original request, not a previous approval, and not silence.
+
+Before the first gate, collect:
+
+- **Sign-in:** `builder account show --json`. If not signed in, ask the user to run `builder login` (add `--tenant <id>` only if they choose a tenant). Browser sign-in is interactive; don't try to script it.
+- **Subscription:** ask the user, or offer the subscription from `.azure/project-plan.md` when present. Never guess.
+- **Resource group:** prefer an existing resource group the user names. Builder doesn't create resource groups. If the user wants a new one, `az group create --name <rg> --location westus2` is the only `az` write allowed, and it needs its own approval.
+- **App name:** lowercase letters, digits, and hyphens; starts with a letter or digit; at most 63 characters. Derive it from the project name; never from `corProjectId`.
+
+Show the preview and dev/test warning once, in the first gate: *App Service Builder is in preview for development and testing, runs in West US 2 only, and has no SLA.*
+
+## Create and deploy
+
+Use the flags from `--help`; this is the documented shape.
+
+```bash
+builder app create --name "<app>" --subscription "<sub>" --resource-group "<rg>" --location westus2 --yes --json
+```
+
+`--yes` here only skips the CLI's interactive coordinate prompts after the chat approval. Do not pass `--repository`: this path deploys local source.
+
+After the second approval:
+
+```bash
+builder app deploy --name "<app>" --subscription "<sub>" --resource-group "<rg>" --source . --manifest builder.yaml --json
+```
+
+- Deployment waits by default. Don't add `--no-wait`.
+- Never pass `--yes` to `builder app delete`, and never delete an app in this agent.
+- If either command times out, fails mid-wait, or reports an unknown outcome: run `builder app show … --json` and, if the output names an operation URL, `builder app status "<url>" --json`. Report what you find and ask before any retry. Never create a second app.
+- On a build or deploy failure, read `builder app deploymentlog <deployment-id> --name … --json`, explain the failing stage, fix only `builder.yaml` or a clearly broken start/port line with approval, and ask before redeploying.
+
+## Verify
+
+1. `builder app show --name "<app>" --subscription "<sub>" --resource-group "<rg>" --json`: record the app URL and the resource `id`. The ID must be `/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/builderApps/<app>`.
+2. Request the app URL. For S1/S2, confirm it serves the frontend (HTTP 200 and HTML), not just any response.
+3. For a `role: web` component with `run.healthCheckPath`, request `<url><healthCheckPath>` and expect 200 (or a configured status code).
+4. `healthStatus`: `healthy` when every check passes, `degraded` when the app answers but a check fails, `unreachable` when it doesn't answer, `unknown` when you couldn't check.
+
+A successful deploy command doesn't prove the app serves the right content. Report what you actually observed.
+
+## Result artifacts
+
+Finalize `.copilot-azure/sessions/{sessionId}/deploy-result.json`. These are the fields the Deployment Results view reads; don't add others.
+
+```json
+{
+  "sessionId": "<uuid>",
+  "deploymentTarget": "appServiceBuilder",
+  "status": "succeeded",
+  "healthStatus": "healthy",
+  "subscriptionId": "<sub>",
+  "resourceGroupName": "<rg>",
+  "region": "westus2",
+  "startedUtc": "<ISO 8601 UTC>",
+  "completedUtc": "<ISO 8601 UTC>",
+  "endpoints": [
+    { "name": "web", "url": "https://<app-url>", "healthStatus": "healthy" },
+    { "name": "api", "url": "https://<app-url>/api", "healthStatus": "healthy" }
+  ],
+  "deploymentNames": [],
+  "resourceResults": [
+    { "type": "Microsoft.Web/builderApps", "resourceId": "<builder app ARM ID>", "status": "Succeeded" }
+  ],
+  "createdResources": [
+    {
+      "id": "<builder app ARM ID>",
+      "name": "<app>",
+      "type": "Microsoft.Web/builderApps",
+      "resourceGroup": "<rg>",
+      "classification": "expected"
+    }
+  ],
+  "warnings": [
+    "App Service Builder is in preview for development and testing only (West US 2, no SLA)."
+  ]
+}
+```
+
+- `status` is `succeeded`, `failed`, or `in-progress`. Use `failed` when create or deploy failed, and still record the app if it was created.
+- `endpoints`: one entry per public component. Use `web` for the frontend at `/` and `api` for a web component under `/api`. List only URLs you verified or attempted.
+- `deploymentNames` is always `[]`: Builder doesn't create ARM template deployments, so there is nothing for the deployment inventory to track.
+- Include `createdResources` only for an app this session created. If the user picked an existing Builder app, omit `createdResources` and say so in the summary.
+- The Deployment Results view derives the cleanup command (`builder app delete …`) from the validated Builder app ID. It never deletes the resource group.
+
+Then write `.copilot-azure/sessions/{sessionId}/deployment-summary.md`:
+
+- The live URL(s) and what you verified.
+- The `builder.yaml` scenario (S1–S4) and component list.
+- For S4, the service connections the user must configure on the app.
+- The preview/dev-test warning.
+- **Cleanup**, for the user to run when they're done:
+
+  ```bash
+  builder app delete --name "<app>" --subscription "<sub>" --resource-group "<rg>"
+  ```
+
+  It asks for confirmation and deletes only the Builder app. If this session created the resource group, say that it still exists and must be removed separately once it holds nothing else.
+- How to redeploy: rerun the same `builder app deploy` command.
+
+## Handoff
+
+1. Call `open_deploy_result_view` **exactly once**, after both files are final.
+2. In chat, post the live URL, the health result, and the cleanup command. Stop.

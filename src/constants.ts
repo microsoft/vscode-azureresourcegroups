@@ -24,6 +24,7 @@ export const azureProjectIntegrateAgent = 'azure-project-integrate';
 export const azureDebugPlanAgent = 'azure-debug-plan';
 export const azureDebugGenerateAgent = 'azure-debug-generate';
 export const azureDeployAgent = 'azure-deploy';
+export const azureBuilderDeployAgent = 'azure-builder-deploy';
 
 export const mcpServerId = 'vscode-azureresourcegroups.mcp';
 export const mcpServerLabel = l10n.t('Copilot Azure Resources Extension Tools');

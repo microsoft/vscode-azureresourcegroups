@@ -6,25 +6,32 @@
 import { callWithTelemetryAndErrorHandling, IActionContext } from "@microsoft/vscode-azext-utils";
 import { CopilotTool } from "@microsoft/vscode-inproc-mcp";
 import { UnspecifiedOutputSchema } from "@microsoft/vscode-inproc-mcp/mcp";
-import type { z } from "zod";
+import { z } from "zod/mini";
 import { startDeploymentCommand } from "../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
-import { azureDeployAgent } from "../../../constants";
+import { azureBuilderDeployAgent, azureDeployAgent } from "../../../constants";
 import { callWithDiagnosticsAndTelemetryHandling } from "../../../utils/copilotOnRails/telemetryUtils";
 
 const startDeploymentToolName = 'start_deployment';
 
-export const startDeploymentTool: CopilotTool<z.ZodVoid, typeof UnspecifiedOutputSchema> = {
+const startDeploymentInputSchema = z.object({
+    prompt: z.optional(z.string()),
+    target: z.optional(z.enum(['azure', 'builder'])),
+});
+
+export const startDeploymentTool: CopilotTool<typeof startDeploymentInputSchema, typeof UnspecifiedOutputSchema> = {
     name: startDeploymentToolName,
-    description: `Hand off to the "${azureDeployAgent}" agent to onboard and deploy the project through the complete Azure App Onboard pipeline.`,
+    description: `Hand off to a deployment agent. target "azure" (default) starts the "${azureDeployAgent}" agent and the complete Azure App Onboard pipeline; target "builder" starts the "${azureBuilderDeployAgent}" agent, which deploys to Azure App Service Builder (preview) with a builder.yaml and no infrastructure files. prompt applies to the "azure" target only.`,
+    inputSchema: startDeploymentInputSchema,
     annotations: {
         openWorldHint: false,
         destructiveHint: false,
     },
-    execute: async (_, extras) => {
+    execute: async (input, extras) => {
         return await callWithTelemetryAndErrorHandling(`mcpTool/${startDeploymentToolName}/execute`, async (context: IActionContext) => {
             return await callWithDiagnosticsAndTelemetryHandling(context, { type: 'mcpTool', name: startDeploymentToolName, extras }, async (corContext) => {
-                await startDeploymentCommand(corContext);
-                return { message: 'Started the deployment agent.' };
+                const target = input.target ?? 'azure';
+                await startDeploymentCommand(corContext, input.prompt, target);
+                return { message: `Started the ${target === 'builder' ? azureBuilderDeployAgent : azureDeployAgent} agent.` };
             });
         }) ?? {
             message: 'Failed to start the deployment agent.',

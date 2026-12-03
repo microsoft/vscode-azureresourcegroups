@@ -97,18 +97,28 @@ flowchart TD
         DbgPlan[".azure/vscode-debug-plan.md"] --> DbgGen["Emulators + launch/tasks"] --> Next2["Debug Next Steps view"]
     end
 
-    Next2 -->|"start_deployment"| Deploy
+    Next2 -->|"start_deployment"| Choice{"Deployment target"}
+    Choice -->|"Azure (full pipeline)"| Deploy
+    Choice -->|"App Service Builder (preview)"| Builder
 
     subgraph Deploy["6 · azure-deploy"]
         DepPlan["prepare-plan.json"] --> Progress["Deployment progress view"] --> Infra["Bicep/Terraform"] --> Arm["Provision with ARM"] --> CodeDeploy["Deploy each app service"] --> DepResult["deploy-result.json"] --> ResultView["Deployment results view"]
     end
+
+    subgraph Builder["6 · azure-builder-deploy"]
+        Manifest["builder.yaml"] --> BuilderCli["builder app create / deploy"] --> BuilderResult["deploy-result.json"] --> BuilderView["Deployment results view"]
+    end
+
+    Builder -.->|"unsupported project"| Deploy
 
     StartupReport -.-> Plan
     StartupReport -.-> Scaffold
     StartupReport -.-> Integrate
     StartupReport -.-> Debug
     StartupReport -.-> Deploy
+    StartupReport -.-> Builder
     Deploy --> Done(["Live Azure deployment"])
+    Builder --> Done
 ```
 
 Each box is a **chat agent** (a `*.agent.md` under `resources/agents/`). Agents hand off to each other by
@@ -360,7 +370,16 @@ machine** — if it isn't started, generation asks before starting it. You can s
 
 ## Stage 7 — Deploy to Azure
 
-Choosing **Deploy** starts **`azure-deploy`**, which writes its structured plan to
+Choosing **Deploy** first asks where to deploy:
+
+- **Azure (full pipeline)** *(recommended)* starts **`azure-deploy`**, described below.
+- **App Service Builder (preview)** starts **`azure-builder-deploy`**. See
+  [Deploying with App Service Builder](#deploying-with-app-service-builder-preview).
+
+When an agent calls `start_deployment` (for example, `azure-debug-generate` at the end of local
+development), no picker is shown. The full pipeline starts unless the agent passes `target: "builder"`.
+
+The full pipeline, **`azure-deploy`**, writes its structured plan to
 `.copilot-azure/sessions/{id}/prepare-plan.json` and opens the **Deployment plan** view. The view renders the planned Azure services (with editable SKUs), the cost estimate and its breakdown, and post-deploy recommendations. Existing service boundaries are preserved: for example, a scaffolded SPA and Azure Functions API remain a frontend service and a separate Function App. Static Web Apps can host the frontend, but the agent must not convert the Functions project into an SWA-managed API or switch its authentication provider to `azureStaticWebApps`. After you approve, the agent generates and validates Bicep or Terraform, provisions it through Azure Resource Manager, deploys each application service through its service-specific channel, and health-checks the result. Like the plan preview, the deploy plan's **Prerequisites** section shows deterministic **Install** links resolved by the extension from its built-in catalog, not from the plan markdown. The agent probes the two CLIs this stage depends on (**Azure Developer CLI (azd)** and **Azure CLI (az)**) and records each tool's installed status and detected version through the extension; until it does, the view shows their status as **Unknown**. This status is kept only in memory for the current window, so after a reload it resets to **Unknown** until the agent records it again. You can re-run the check anytime with the refresh button beside the section heading.
 
 Once you approve a plan, **reopening it keeps the Approve Plan button disabled** (with a *"Plan already approved"* tooltip) — matching how the project and debug plan previews behave — so reopening an already-approved plan can't accidentally re-approve it and re-trigger the deploy agent. Approval is tracked per plan by the extension (the deployment plan is the pipeline's `prepare-plan.json`, which the agent doesn't mark as approved). You can still request changes: if you submit feedback and Copilot regenerates the plan, the new plan is no longer "approved" and the **Approve Plan** button re-enables.
@@ -420,6 +439,43 @@ a warning.
   <img src="images/copilot-create-project/15-deployment-results-view.png" alt="Deployment results view" />
 </p>
 
+### Deploying with App Service Builder (preview)
+
+[Azure App Service Builder](https://builder.appservice.azure.com/docs/) builds and hosts an app from source
+using a single `builder.yaml` manifest, so this path skips infrastructure code, SKU and quota checks, and cost
+estimates. It is a **preview for development and testing**, runs in **West US 2** only, and allows at most one
+static and one public web component per app.
+
+The **`azure-builder-deploy`** agent first states whether the project fits Builder:
+
+| Scenario | Supported shape |
+| --- | --- |
+| S1 | A static site or SPA with no backend |
+| S2 | One static frontend at `/` plus one HTTP API (Node.js, Python, or .NET) at `/api` |
+| S3 | One HTTP server that serves its own UI or API (Node.js, Python, .NET, or PHP) |
+| S4 | S1–S3 calling existing Azure services through connections configured on the Builder app |
+
+Projects that don't fit fall back to the full pipeline. That includes the default Copilot project shape
+(an Azure Functions backend), containers, Java, multiple frontends or APIs, background workers, and
+production, custom-domain, or other-region requirements. The agent explains why and, if you agree, calls
+`start_deployment` with `target: "azure"`. It never rewrites your app to fit Builder.
+
+For a supported project, the agent:
+
+1. Writes `builder.yaml` at the workspace root and shows it as a diff.
+2. Checks for Node.js 22+ and the Builder CLI without installing either, and validates the manifest with
+   `builder manifest validate --json` when the .NET 10 runtime is available.
+3. Asks for approval to create the Builder app (`builder app create … --location westus2`), then separately
+   for approval to deploy your local source (`builder app deploy … --source . --manifest builder.yaml`).
+4. Verifies the live URL and the app's own health route, writes `deploy-result.json` and
+   `deployment-summary.md` under `.copilot-azure/sessions/{id}/`, and opens the **Deployment results** view.
+
+For a Builder deployment, the Deployment results view lists the Builder app and shows its cleanup command,
+`builder app delete --name … --subscription … --resource-group …`. The command deletes **only the Builder
+app** and asks for confirmation. The resource group is kept because it may hold other resources. The view
+builds this command only from a valid `Microsoft.Web/builderApps` resource ID in the result's subscription and
+resource group. Otherwise it shows no cleanup command.
+
 ## Resuming a session
 
 The flow preserves project-folder handoffs and remembers where you left off through these affordances:
@@ -442,6 +498,10 @@ When the deployment phase resumes, the deploy agent takes a fresh Azure resource
 you confirm **Resume** and before it runs any command that can provision more resources. Resources already
 present at that point are treated as the pre-resume state. Inventory captured after the resume is merged with
 the existing `deploy-result.json` inventory, so cleanup evidence from earlier deployment attempts is retained.
+
+The resume record also remembers which deploy agent was running. An App Service Builder deployment resumes
+in `azure-builder-deploy`, which reuses the existing `builder.yaml` and session, takes no inventory baseline,
+and asks for approval again before any command that creates, deploys, or deletes a Builder app.
 
 <p align="center">
   <img src="images/copilot-create-project/11-resume-prompt.png" alt="Resume notification" />
@@ -502,7 +562,7 @@ Microsoft Forms product-feedback modal without leaving the current stage.
 
 ## The agents
 
-Six agents form the pipeline. Each is a `*.agent.md` under [`resources/agents/`](../resources/agents/); their
+Six agents form the pipeline, plus `azure-builder-deploy` as an alternative deploy agent. Each is a `*.agent.md` under [`resources/agents/`](../resources/agents/); their
 step‑by‑step instructions live in the sibling folders and are copied into your workspace at
 `.github/agents/` before they run. Each agent reports its launch once per chat session. Repeated startup
 calls from later turns in the same chat are ignored.
@@ -515,6 +575,7 @@ calls from later turns in the same chat are ignored.
 | 4 | `azure-debug-plan` | project source | `.azure/vscode-debug-plan.md` | `start_azure_debug_generate` |
 | 5 | `azure-debug-generate` | `.azure/vscode-debug-plan.md` | `docker-compose`, `.vscode/launch.json` + `tasks.json`, API tests | `start_deployment` |
 | 6 | `azure-deploy` | project source | `.copilot-azure/sessions/{id}/prepare-plan.json`, Bicep/Terraform, Dockerfiles, `deploy-result.json` | Live, health-checked Azure deployment |
+| 6 (alt) | `azure-builder-deploy` | project source | `builder.yaml`, `.copilot-azure/sessions/{id}/deploy-result.json`, `deployment-summary.md` | Live App Service Builder app (preview), or `start_deployment` with `target: "azure"` for unsupported projects |
 
 After a successful deploy, `azure-deploy` also **runs the project's outstanding database migrations**
 rather than leaving them as a manual next step. It reaches the database in tier order — inside the
@@ -545,7 +606,7 @@ The extension exposes these tools to Copilot through the `vscode-azureresourcegr
 | `start_project_integrate` | Starts the `azure-project-integrate` agent in a new session. |
 | `start_local_development` | Starts the `azure-debug-plan` agent in a new session. |
 | `start_azure_debug_generate` | Starts the `azure-debug-generate` agent in a new session. |
-| `start_deployment` | Starts the `azure-deploy` agent in a new session. |
+| `start_deployment` | Starts a deploy agent in a new session. Optional `target` is `"azure"` (default, `azure-deploy`) or `"builder"` (`azure-builder-deploy`). Optional `prompt` replaces the default deploy request. |
 | `capture_deployment_inventory` | Snapshots the subscription's Azure resources (baseline before deploy, capture after) and diffs them to record what the session created, classifying each as expected/failed/orphaned/unverified. Report‑only — never deletes. |
 | `open_database_migration_access` | Last‑resort database access for post‑deploy migrations. Adds a **single‑IP** firewall allow rule and records it first, so the extension can remove it even if the session dies. Refuses a server whose public network access is disabled or unconfirmed rather than opening it. |
 | `close_database_migration_access` | Removes the temporary rule that `open_database_migration_access` created and clears its record. Only ever removes rules the extension created, so it can't delete one from the generated infrastructure. |
@@ -565,6 +626,8 @@ Everything the flow produces lives in the workspace, so it's inspectable and rev
 | `.copilot-azure/sessions/{id}/prepare-plan.json` | deploy agent | The structured deployment plan. The Deployment plan view renders its services, cost estimate, and post-deploy recommendations. It reads every field dialect the agent emits — services keyed by `name`, by `kind`, or by ARM type (`azureService`), resource names taken from `naming.resources`, components from `componentMapping[]`, costs from `breakdown`/`items`/`byService`, and recommendations as objects or plain strings — so any of those shapes renders instead of reporting that the plan lists no services. |
 | `.copilot-azure/sessions/{id}/context.json` | deploy agent | Current phase and completed phases. Drives the Deployment progress view. |
 | `.azure/deploy-result.json` *or* `.copilot-azure/sessions/{id}/deploy-result.json` | deploy agent | In-progress and final deployment status, target, endpoints, resources, and recovery attempts. Drives Deployment progress and backs Deployment results. A workspace can hold several; the active session's result is used. |
+| `builder.yaml` | Builder deploy agent | App Service Builder manifest: components, build, runtime, and public paths. Contains no secrets or connection settings. |
+| `.copilot-azure/sessions/{id}/deployment-summary.md` | Builder deploy agent | Live URLs, verification, preview warning, and the `builder app delete` cleanup command. |
 | `.github/agents/**` (+ `.version`) | extension | Copied agent instruction files and the version stamp. |
 
 Session/diagnostics state is kept in VS Code **workspaceState** (not files): `copilotOnRails.prompt`,
@@ -790,6 +853,7 @@ Collect before escalating a bug:
 | `azure-debug-plan` | `resources/agents/azure-debug-plan.agent.md` | `azure-debug-plan/` |
 | `azure-debug-generate` | `resources/agents/azure-debug-generate.agent.md` | `azure-debug-generate/` |
 | `azure-deploy` | `resources/agents/azure-deploy.agent.md` | *(shared)* `shared-references/` |
+| `azure-builder-deploy` | `resources/agents/azure-builder-deploy.agent.md` | `azure-builder-deploy/` |
 
 ## Related docs
 
