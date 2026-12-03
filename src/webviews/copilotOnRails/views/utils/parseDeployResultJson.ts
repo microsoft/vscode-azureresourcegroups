@@ -15,6 +15,7 @@ import {
     type DeployResultOrphanedResourceGroup,
     type DeployResultResource,
     type DeployResultStatus,
+    type DeployResultTarget,
 } from './deployResultTypes';
 import { isJsonObject } from '../../shared/jsonUtils';
 import { getHttpUrl } from '../../shared/httpUrl';
@@ -47,7 +48,29 @@ const RESOURCE_TYPE_LABELS: Record<string, string> = {
     logAnalytics: 'Log Analytics',
     managedIdentity: 'Managed Identity',
     servicePlan: 'App Service Plan',
+    builderApp: 'App Service Builder app',
 };
+
+/**
+ * Friendly labels for ARM provider resource types (the last `Microsoft.X/<type>`
+ * segment, lower-cased). Anything not listed falls back to title-casing.
+ */
+const PROVIDER_TYPE_LABELS: Record<string, string> = {
+    builderapps: 'App Service Builder app',
+};
+
+/** ARM resource type written by the App Service Builder (preview) deploy path. */
+const BUILDER_RESOURCE_TYPE_PATTERN = /microsoft\.web\/builderapps/i;
+
+/**
+ * Allow-list for an artifact-supplied Builder cleanup command. The artifact is
+ * LLM-authored and the command is offered for the user to copy and run, so only
+ * `builder app delete` followed by plain flags, values, and double-quoted values
+ * without shell metacharacters is accepted; anything else is replaced by a
+ * command derived from the Builder app name.
+ */
+const SAFE_BUILDER_CLEANUP_PATTERN = /^builder app delete(?: (?:--?[A-Za-z][A-Za-z0-9-]*(?:=[A-Za-z0-9._/:-]+)?|[A-Za-z0-9][A-Za-z0-9._/:-]*|"[A-Za-z0-9._/: -]+"))+$/;
+const MAX_CLEANUP_COMMAND_LENGTH = 512;
 
 /** Endpoint names rendered with a nicer label than the generic title-casing. */
 const ENDPOINT_LABELS: Record<string, string> = {
@@ -133,6 +156,12 @@ function titleCase(key: string): string {
         return key;
     }
     return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** Label an ARM resource type (`Microsoft.Web/sites`) or its last segment (`sites`). */
+function providerTypeLabel(type: string): string {
+    const segment = type.split('/').pop() || type;
+    return PROVIDER_TYPE_LABELS[segment.toLowerCase()] ?? titleCase(segment);
 }
 
 function readHealthStatus(value: unknown): DeployResultHealthStatus {
@@ -238,7 +267,7 @@ function readResourceFromId(resourceId: string): DeployResultResource | undefine
         return undefined;
     }
     const providerMatch = /\/providers\/[^/]+\/([^/]+)\//i.exec(resourceId);
-    const type = providerMatch ? titleCase(providerMatch[1]) : 'Resource';
+    const type = providerMatch ? providerTypeLabel(providerMatch[1]) : 'Resource';
     return { type, name };
 }
 
@@ -262,7 +291,7 @@ function readCreatedResources(value: unknown): DeployResultResource[] {
         const classification = readString(entry.classification);
         const provisioningState = readString(entry.provisioningState);
         resources.push({
-            type: rawType ? titleCase(rawType.split('/').pop() ?? rawType) : (fromId?.type ?? 'Resource'),
+            type: rawType ? providerTypeLabel(rawType) : (fromId?.type ?? 'Resource'),
             name,
             status: [classification, provisioningState].filter(Boolean).join(' · ') || undefined,
         });
@@ -303,7 +332,7 @@ function readResources(plan: Json): DeployResultResource[] {
             const fromId = readResourceFromId(resourceId);
             const type = readString(entry.type);
             resources.push({
-                type: type.length > 0 ? titleCase(type.split('/').pop() ?? type) : (fromId?.type ?? 'Resource'),
+                type: type.length > 0 ? providerTypeLabel(type) : (fromId?.type ?? 'Resource'),
                 name: fromId?.name ?? resourceId,
                 status: readString(entry.status) || undefined,
                 error: readString(entry.error) || undefined,
@@ -379,7 +408,7 @@ function readInventoryResourceLists(value: unknown): { cleanup: DeployResultClea
                     ? `az resource delete --name ${shellQuote(name)} --resource-group ${shellQuote(resourceGroup)} --resource-type ${shellQuote(rawType)}`
                     : '');
         const item: DeployResultCleanupResource = {
-            type: rawType ? titleCase(rawType.split('/').pop() ?? rawType) : (fromId?.type ?? 'Resource'),
+            type: rawType ? providerTypeLabel(rawType) : (fromId?.type ?? 'Resource'),
             name,
             id: resourceId || undefined,
             resourceGroup,
@@ -563,6 +592,66 @@ function buildCleanupCommand(resourceGroupName: string): string {
     return resourceGroupName.length > 0 ? `az group delete -n ${resourceGroupName} --yes --no-wait` : '';
 }
 
+/** Collects every resource type/ID string the artifact declares, across all supported layouts. */
+function readDeclaredResourceRefs(plan: Json): { type: string; id: string; name: string }[] {
+    const refs: { type: string; id: string; name: string }[] = [];
+    for (const list of [plan.createdResources, plan.resourceResults]) {
+        if (!Array.isArray(list)) {
+            continue;
+        }
+        for (const entry of list) {
+            if (isJsonObject(entry)) {
+                refs.push({ type: readString(entry.type), id: readString(entry.id) || readString(entry.resourceId), name: readString(entry.name) });
+            }
+        }
+    }
+    for (const id of readStringArray(plan.resourceIds)) {
+        refs.push({ type: '', id, name: '' });
+    }
+    return refs;
+}
+
+/** Returns the name of the deployed App Service Builder app, or `''` when none is declared. */
+function findBuilderAppName(plan: Json): string {
+    for (const ref of readDeclaredResourceRefs(plan)) {
+        if (BUILDER_RESOURCE_TYPE_PATTERN.test(ref.type) || BUILDER_RESOURCE_TYPE_PATTERN.test(ref.id)) {
+            const name = ref.name || readResourceFromId(ref.id)?.name;
+            if (name) {
+                return name;
+            }
+        }
+    }
+    return isJsonObject(plan.resources) ? readString(plan.resources.builderApp) : '';
+}
+
+/**
+ * A result comes from the App Service Builder path when the artifact says so
+ * explicitly or declares a `Microsoft.Web/builderApps` resource.
+ */
+function readDeploymentTarget(plan: Json): DeployResultTarget {
+    const declared = readString(plan.deploymentTarget);
+    if (declared === 'appServiceBuilder' || declared === 'azure') {
+        return declared;
+    }
+    const hasBuilderResource = readDeclaredResourceRefs(plan).some(ref => BUILDER_RESOURCE_TYPE_PATTERN.test(ref.type) || BUILDER_RESOURCE_TYPE_PATTERN.test(ref.id))
+        || (isJsonObject(plan.resources) && readString(plan.resources.builderApp).length > 0);
+    return hasBuilderResource ? 'appServiceBuilder' : 'azure';
+}
+
+/**
+ * Builder apps are not cleaned up by deleting a resource group. Use the artifact's
+ * `cleanupCommand` only when it passes {@link SAFE_BUILDER_CLEANUP_PATTERN};
+ * otherwise derive one from the Builder app name.
+ */
+function buildBuilderCleanupCommand(plan: Json): string {
+    const declared = readString(plan.cleanupCommand).trim();
+    if (declared.length <= MAX_CLEANUP_COMMAND_LENGTH && SAFE_BUILDER_CLEANUP_PATTERN.test(declared)) {
+        return declared;
+    }
+    const appName = findBuilderAppName(plan);
+    return appName ? `builder app delete --name ${shellQuote(appName)}` : '';
+}
+
 /**
  * Parse the raw text of a `deploy-result.json` artifact into the view model.
  * Throws only when the text is not valid JSON; every other inconsistency is
@@ -587,8 +676,10 @@ export function parseDeployResultJson(content: string): DeployResultData {
     const { cleanup, review } = inventoryUnverified
         ? { cleanup: [], review: [] }
         : readInventoryResourceLists(plan.createdResources);
+    const deploymentTarget = readDeploymentTarget(plan);
 
     return {
+        deploymentTarget,
         status: readStatus(plan.status),
         healthStatus: readHealthStatus(plan.healthStatus),
         partial: readBoolean(plan.partial) ?? false,
@@ -615,7 +706,7 @@ export function parseDeployResultJson(content: string): DeployResultData {
         orphanedResourceGroups: readOrphanedResourceGroups(plan.orphanedResourceGroups),
         warnings: readStringArray(plan.warnings),
 
-        cleanupCommand: buildCleanupCommand(resourceGroupName),
+        cleanupCommand: deploymentTarget === 'appServiceBuilder' ? buildBuilderCleanupCommand(plan) : buildCleanupCommand(resourceGroupName),
         resourcesToCleanup: cleanup,
         resourcesToReview: review,
         ...(inventoryUnverified

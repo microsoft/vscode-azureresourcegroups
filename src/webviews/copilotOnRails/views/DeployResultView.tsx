@@ -253,6 +253,7 @@ export const DeployResultView = (): JSX.Element => {
             )}
 
             <div className='infoCards'>
+                {result.deploymentTarget === 'appServiceBuilder' && <InfoCard label={strings.deploymentTargetLabel} value={strings.appServiceBuilderTarget} />}
                 {result.resourceGroupName && <InfoCard label={strings.resourceGroupLabel} value={result.resourceGroupName} mono />}
                 {result.region && <InfoCard label={strings.regionLabel} value={result.region} />}
                 {result.durationLabel && <InfoCard label={strings.elapsedLabel} value={result.durationLabel} />}
@@ -463,7 +464,7 @@ export const DeployResultView = (): JSX.Element => {
 
             {result.cleanupCommand && (
                 <Section heading={strings.cleanupHeading}>
-                    <p className='sectionHint'>{strings.cleanupHint}</p>
+                    <p className='sectionHint'>{result.deploymentTarget === 'appServiceBuilder' ? strings.builderCleanupHint : strings.cleanupHint}</p>
                     <div className='commandRow'>
                         <code className='commandText'>{result.cleanupCommand}</code>
                         <Tooltip content={copied ? strings.copiedLabel : strings.copyButtonAriaLabel} relationship='label'>

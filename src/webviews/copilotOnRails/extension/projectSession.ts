@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
-import { azureDebugGenerateAgent, azureDebugPlanAgent, azureDeployAgent, azureProjectIntegrateAgent, azureProjectPlanAgent, azureProjectScaffoldAgent } from '../../../constants';
+import { azureBuilderDeployAgent, azureDebugGenerateAgent, azureDebugPlanAgent, azureDeployAgent, azureProjectIntegrateAgent, azureProjectPlanAgent, azureProjectScaffoldAgent } from '../../../constants';
 import { ext } from '../../../extensionVariables';
 import { APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB, DEBUG_PLAN_FILE_GLOB, INTEGRATION_PLAN_FILE_GLOB, PROJECT_PLAN_FILE_GLOB, REQUIREMENTS_FILE_GLOB } from '../../../tree/project/projectPlanFiles';
 
@@ -45,6 +45,11 @@ export interface CopilotSessionState {
     contextRefs: string[];
     /** The language model selected by the user on the landing page, threaded across all phases. */
     model?: string;
+    /**
+     * The chat agent last launched for this phase, when it differs from the
+     * phase's default agent (e.g. the App Service Builder deploy agent).
+     */
+    agent?: string;
 }
 
 /** The single workspaceState key holding {@link CopilotSessionState}. */
@@ -96,6 +101,15 @@ const AGENT_PHASE: Readonly<Record<string, ProjectPhase>> = {
     [azureDebugPlanAgent]: 'debug',
     [azureDebugGenerateAgent]: 'debug',
     [azureDeployAgent]: 'deploy',
+    [azureBuilderDeployAgent]: 'deploy',
+};
+
+/**
+ * Agents that drive a phase but are not its default {@link PhaseConfig.agent},
+ * with the artifacts to reference when resuming them.
+ */
+const ALTERNATE_AGENT_CONTEXT_REFS: Readonly<Record<string, string[]>> = {
+    [azureBuilderDeployAgent]: [PROJECT_PLAN_FILE_GLOB],
 };
 
 /**
@@ -130,14 +144,16 @@ async function writeSessionState(state: CopilotSessionState | undefined): Promis
  * of forward progress: called from every place that starts a phase agent, so an
  * interrupted run can later be resumed from the correct phase.
  */
-export async function recordPhase(phase: ProjectPhase): Promise<void> {
+export async function recordPhase(phase: ProjectPhase, agent?: string): Promise<void> {
     sessionActiveInWindow = true;
     const prev = readSessionState();
+    const alternateAgent = agent && ALTERNATE_AGENT_CONTEXT_REFS[agent] && AGENT_PHASE[agent] === phase ? agent : undefined;
     await writeSessionState({
         phase,
         updatedAt: Date.now(),
-        contextRefs: PHASE_CONFIG[phase].contextRefs,
+        contextRefs: alternateAgent ? ALTERNATE_AGENT_CONTEXT_REFS[alternateAgent] : PHASE_CONFIG[phase].contextRefs,
         model: prev?.model,
+        ...(alternateAgent ? { agent: alternateAgent } : {}),
     });
 }
 
@@ -161,7 +177,7 @@ export function getSessionModel(): string | undefined {
 export async function recordAgentLaunch(agentName: string): Promise<void> {
     const phase = AGENT_PHASE[agentName];
     if (phase) {
-        await recordPhase(phase);
+        await recordPhase(phase, agentName);
     }
 }
 
@@ -252,6 +268,16 @@ export function resumeAgentFor(phase: ProjectPhase): string {
 }
 
 /**
+ * The chat agent to relaunch when resuming a session: the recorded alternate
+ * agent (e.g. App Service Builder) when it is valid for the phase, otherwise the
+ * phase's default agent.
+ */
+export function resumeAgentForState(state: CopilotSessionState): string {
+    const agent = state.agent;
+    return agent && ALTERNATE_AGENT_CONTEXT_REFS[agent] && AGENT_PHASE[agent] === state.phase ? agent : resumeAgentFor(state.phase);
+}
+
+/**
  * Builds the "continue, don't restart" prompt used when resuming a phase. It
  * names the phase's artifacts so the agent re-orients itself by reading them,
  * which is how phase-level tracking still yields a sensible mid-phase resume
@@ -259,7 +285,7 @@ export function resumeAgentFor(phase: ProjectPhase): string {
  */
 export function buildResumePrompt(state: CopilotSessionState): string {
     const refs = state.contextRefs.map((r) => `\`${r}\``).join(', ');
-    const deployResumeInstruction = state.phase === 'deploy'
+    const deployResumeInstruction = state.phase === 'deploy' && resumeAgentForState(state) === azureDeployAgent
         ? ' After the user confirms the App Onboard session should resume and its subscription is resolved, call `capture_deployment_inventory` with `phase: "baseline"` before running any command that can provision resources. Preserve the existing deploy-result inventory and merge later capture results into it.'
         : '';
     return vscode.l10n.t(

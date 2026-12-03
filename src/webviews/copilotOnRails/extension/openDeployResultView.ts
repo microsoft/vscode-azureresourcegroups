@@ -64,6 +64,7 @@ function tryParseDeployResult(content: string, sourceFileUri: vscode.Uri | undef
 
 function emptyDeployResult(): DeployResultData {
     return {
+        deploymentTarget: 'azure',
         status: 'unknown',
         healthStatus: 'unknown',
         partial: false,

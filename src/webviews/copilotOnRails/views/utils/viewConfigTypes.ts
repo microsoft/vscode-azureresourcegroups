@@ -106,6 +106,8 @@ export type DeployResultViewStrings = {
     regionLabel: string;
     elapsedLabel: string;
     healthLabel: string;
+    deploymentTargetLabel: string;
+    appServiceBuilderTarget: string;
 
     endpointsHeading: string;
     endpointNameHeader: string;
@@ -153,6 +155,7 @@ export type DeployResultViewStrings = {
 
     cleanupHeading: string;
     cleanupHint: string;
+    builderCleanupHint: string;
     copyButtonAriaLabel: string;
     copiedLabel: string;
 

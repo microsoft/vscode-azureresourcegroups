@@ -57,6 +57,7 @@
     "copilotOnRails.openDebugNextStepsView": "Open Debug Next Steps View",
     "copilotOnRails.openDeploymentPlanView": "Open Deploy Plan View",
     "copilotOnRails.openDeployResultView": "Open Deploy Results View",
+    "copilotOnRails.startDeployment": "Deploy Project with Copilot...",
     "copilotOnRails.inspectDiagnostics": "Inspect Copilot on Rails Diagnostics",
     "azureProject.refresh": "Refresh",
     "azureProject.viewName": "Azure Project",

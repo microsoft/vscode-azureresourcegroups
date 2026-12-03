@@ -128,7 +128,14 @@ export interface DeployResultParseError {
     fileLabel?: string;
 }
 
+/**
+ * Which Copilot on Rails deploy path produced the artifact: the full `azure-deploy`
+ * pipeline (`azure`) or the App Service Builder preview path (`appServiceBuilder`).
+ */
+export type DeployResultTarget = 'azure' | 'appServiceBuilder';
+
 export interface DeployResultData {
+    deploymentTarget: DeployResultTarget;
     status: DeployResultStatus;
     healthStatus: DeployResultHealthStatus;
     /** True when the agent deployed only part of the application. */
@@ -159,7 +166,10 @@ export interface DeployResultData {
     orphanedResourceGroups: DeployResultOrphanedResourceGroup[];
     warnings: string[];
 
-    /** Azure CLI command that deletes everything this deployment created. */
+    /**
+     * Command that deletes everything this deployment created: `az group delete` for the full
+     * pipeline, or a validated `builder app delete` command for App Service Builder.
+     */
     cleanupCommand: string;
 
     /**

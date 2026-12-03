@@ -5,7 +5,8 @@
 
 import assert from 'assert';
 import { suite, test } from 'mocha';
-import { buildResumePrompt, type CopilotSessionState } from '../../src/webviews/copilotOnRails/extension/projectSession';
+import { azureBuilderDeployAgent, azureDeployAgent } from '../../src/constants';
+import { buildResumePrompt, resumeAgentFor, resumeAgentForState, type CopilotSessionState } from '../../src/webviews/copilotOnRails/extension/projectSession';
 
 function sessionState(phase: CopilotSessionState['phase']): CopilotSessionState {
     return {
@@ -32,6 +33,24 @@ suite('projectSession', () => {
 
             assert.doesNotMatch(prompt, /capture_deployment_inventory/);
             assert.doesNotMatch(prompt, /provision resources/i);
+        });
+
+        test('does not add App Onboard inventory instructions when resuming an App Service Builder deployment', () => {
+            const prompt = buildResumePrompt({ ...sessionState('deploy'), agent: azureBuilderDeployAgent });
+
+            assert.doesNotMatch(prompt, /capture_deployment_inventory/);
+        });
+    });
+
+    suite('resumeAgentForState', () => {
+        test('relaunches the App Service Builder agent when it drove the deploy phase', () => {
+            assert.strictEqual(resumeAgentForState({ ...sessionState('deploy'), agent: azureBuilderDeployAgent }), azureBuilderDeployAgent);
+        });
+
+        test('falls back to the phase default for legacy or mismatched records', () => {
+            assert.strictEqual(resumeAgentForState(sessionState('deploy')), azureDeployAgent);
+            assert.strictEqual(resumeAgentForState({ ...sessionState('debug'), agent: azureBuilderDeployAgent }), resumeAgentFor('debug'));
+            assert.strictEqual(resumeAgentForState({ ...sessionState('deploy'), agent: 'unknown-agent' }), azureDeployAgent);
         });
     });
 });

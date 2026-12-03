@@ -3,12 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IActionContext, registerCommand } from '@microsoft/vscode-azext-utils';
+import { IActionContext, IAzureQuickPickItem, registerCommand } from '@microsoft/vscode-azext-utils';
 import { l10n } from 'vscode';
 import { azureDebugPlanAgent, azureProjectId } from '../../constants';
 import { ext } from '../../extensionVariables';
 import { CopilotOnRailsContext } from '../../utils/copilotOnRails/CopilotOnRailsContext';
-import { callWithDiagnosticsAndTelemetryHandling, corId } from '../../utils/copilotOnRails/telemetryUtils';
+import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from '../../utils/copilotOnRails/telemetryUtils';
 import { createProjectWithCopilot } from '../../webviews/copilotOnRails/extension/createProjectWithCopilot';
 import { openDeploymentPlanViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeploymentPlanView';
 import { openDeployResultViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeployResultView';
@@ -103,11 +103,63 @@ export function startAzureDebugGenerateCommand(context: CopilotOnRailsContext): 
     });
 }
 
-export async function startDeploymentCommand(context: CopilotOnRailsContext, prompt?: string): Promise<void> {
+/** Where a Copilot on Rails deployment goes: the full `azure-deploy` pipeline or App Service Builder (preview). */
+export type DeploymentTarget = 'azure' | 'appServiceBuilder';
+
+export function isDeploymentTarget(value: unknown): value is DeploymentTarget {
+    return value === 'azure' || value === 'appServiceBuilder';
+}
+
+/**
+ * Asks the user which deploy path to use. Cancelling throws a `UserCancelledError`
+ * before anything is launched or recorded.
+ */
+export async function pickDeploymentTarget(context: CopilotOnRailsContext): Promise<DeploymentTarget> {
+    const picks: IAzureQuickPickItem<DeploymentTarget>[] = [
+        {
+            label: l10n.t('Azure (full pipeline)'),
+            description: l10n.t('Recommended'),
+            detail: l10n.t('Plan the architecture and cost, generate infrastructure as code, and deploy every service to your subscription.'),
+            data: 'azure',
+        },
+        {
+            label: l10n.t('App Service Builder (preview)'),
+            detail: l10n.t('Fast dev/test deployment of a static SPA, an SPA with an API at /api, or a single HTTP server. westus2 only; no custom domains. Azure Functions backends use the full pipeline.'),
+            data: 'appServiceBuilder',
+        },
+    ];
+    const pick = await context.ui.showQuickPick(picks, {
+        placeHolder: l10n.t('Select how to deploy this project'),
+        suppressPersistence: true,
+        stepName: 'deploymentTarget',
+    });
+    setCorProp(context, 'deploymentTarget', pick.data);
+    return pick.data;
+}
+
+const azureDeployDefaultPrompt = 'Onboard and deploy this project to Azure using the complete `azure-app-onboard` pipeline. Analyze readiness, plan the Azure architecture and cost, generate validated infrastructure, deploy every service, and verify the live application.';
+const builderDeployDefaultPrompt = 'Deploy this project with App Service Builder (preview). First confirm the project is a supported Builder scenario (a static SPA, an SPA with one Express, FastAPI, or ASP.NET API served at `/api`, or a single HTTP server); if it is not (for example an Azure Functions backend), stop and tell the user to use the full Azure pipeline instead. Deploy to westus2 for dev/test, verify the live endpoint, then write `deploy-result.json` and open the deployment results view.';
+
+/**
+ * Launches the deploy agent for `target`. Defaults to the full Azure pipeline so
+ * programmatic callers keep today's behavior. A caller-supplied `prompt` is
+ * written for the `azure-deploy` agent, so it is only used for that target.
+ */
+export async function startDeploymentCommand(context: CopilotOnRailsContext, prompt?: string, target: DeploymentTarget = 'azure'): Promise<void> {
+    if (target === 'appServiceBuilder') {
+        await openChatWithAgent(context, copilotOnRailsCustomAgents.azureBuilderDeployCustomAgent, builderDeployDefaultPrompt, {
+            stage: 2,
+            title: l10n.t('Deploying with App Service Builder (preview)…'),
+            message: l10n.t('Copilot is deploying your project with App Service Builder.'),
+            showNeedHelp: true,
+        });
+        return;
+    }
+
     await openChatWithAgent(
         context,
         copilotOnRailsCustomAgents.azureDeployCustomAgent,
-        prompt ?? 'Onboard and deploy this project to Azure using the complete `azure-app-onboard` pipeline. Analyze readiness, plan the Azure architecture and cost, generate validated infrastructure, deploy every service, and verify the live application.',
+        prompt ?? azureDeployDefaultPrompt,
         {
             stage: 2,
             title: l10n.t('Preparing deployment…'),
@@ -115,6 +167,17 @@ export async function startDeploymentCommand(context: CopilotOnRailsContext, pro
             showNeedHelp: true,
         },
     );
+}
+
+/**
+ * Handler for the `startDeployment` command used by every user-facing Deploy
+ * entry point. Prompts for the deploy target unless a valid one is passed. The
+ * arguments are untyped because the command can also be invoked from the
+ * Command Palette or a tree item, which pass no or unrelated arguments.
+ */
+export async function startDeploymentWithTargetChoice(context: CopilotOnRailsContext, prompt?: unknown, target?: unknown): Promise<void> {
+    const resolvedTarget = isDeploymentTarget(target) ? target : await pickDeploymentTarget(context);
+    await startDeploymentCommand(context, typeof prompt === 'string' ? prompt : undefined, resolvedTarget);
 }
 
 export function registerCopilotOnRailsCommands(): void {
@@ -138,7 +201,7 @@ export function registerCopilotOnRailsCommands(): void {
     registerCopilotOnRailsCommand(copilotOnRailsCommandIds.startDebugConfiguration, startDebugConfiguration);
 
     // Phase 3: Deployment commands
-    registerCopilotOnRailsCommand(copilotOnRailsCommandIds.startDeployment, startDeploymentCommand);
+    registerCopilotOnRailsCommand(copilotOnRailsCommandIds.startDeployment, startDeploymentWithTargetChoice);
     registerCopilotOnRailsCommand(copilotOnRailsCommandIds.openDeploymentPlanView, openDeploymentPlanViewFromWorkspace);
     registerCopilotOnRailsCommand(copilotOnRailsCommandIds.openDeployResultView, openDeployResultViewFromWorkspace);
 

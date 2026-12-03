@@ -360,7 +360,38 @@ machine** — if it isn't started, generation asks before starting it. You can s
 
 ## Stage 7 — Deploy to Azure
 
-Choosing **Deploy** starts **`azure-deploy`**, which writes its structured plan to
+### Choosing a deployment path
+
+Every **Deploy** entry point asks how to deploy before starting an agent: the scaffold and debug **Next
+Steps** views, the resume prompts, the **Deploy** item in the **Azure Project** view, the command palette
+command **Azure: Deploy Project with Copilot...**, and the `start_deployment` MCP tool when the caller doesn't
+pass a `target`. Choose one of these options:
+
+- **Azure (full pipeline)** (recommended) starts **`azure-deploy`**, described below.
+- **App Service Builder (preview)** starts **`azure-builder-deploy`**. It deploys the project as an App
+  Service Builder app rather than generating Bicep or Terraform.
+
+Closing the picker cancels the deploy. No agent starts and no session state changes. Programmatic callers
+that pass a target, such as the deployment plan approval, keep using the full pipeline.
+
+App Service Builder supports these project shapes:
+
+- a static single-page app;
+- a single-page app with an Express, FastAPI, or ASP.NET API served at `/api`;
+- a single HTTP server.
+
+Projects with an Azure Functions backend, or any other shape Builder can't host, fall back to the full
+pipeline. The preview runs only in **westus2**, is intended for dev/test workloads, and doesn't support
+custom domains. The Builder agent writes the same `deploy-result.json` and opens the same **Deployment
+results** view. That view shows **Deployed with: App Service Builder (preview)**, the live endpoint, the
+`Microsoft.Web/builderApps` resource, and a `builder app delete …` cleanup command. It never suggests deleting a
+resource group for a Builder deployment. The view shows the agent's cleanup command only when it matches a
+strict `builder app delete` allowlist. Otherwise, the view derives a quoted command from the Builder app
+name.
+
+### Full pipeline
+
+Choosing **Azure (full pipeline)** starts **`azure-deploy`**, which writes its structured plan to
 `.copilot-azure/sessions/{id}/prepare-plan.json` and opens the **Deployment plan** view. The view renders the planned Azure services (with editable SKUs), the cost estimate and its breakdown, and post-deploy recommendations. Existing service boundaries are preserved: for example, a scaffolded SPA and Azure Functions API remain a frontend service and a separate Function App. Static Web Apps can host the frontend, but the agent must not convert the Functions project into an SWA-managed API or switch its authentication provider to `azureStaticWebApps`. After you approve, the agent generates and validates Bicep or Terraform, provisions it through Azure Resource Manager, deploys each application service through its service-specific channel, and health-checks the result. Like the plan preview, the deploy plan's **Prerequisites** section shows deterministic **Install** links resolved by the extension from its built-in catalog, not from the plan markdown. The agent probes the two CLIs this stage depends on (**Azure Developer CLI (azd)** and **Azure CLI (az)**) and records each tool's installed status and detected version through the extension; until it does, the view shows their status as **Unknown**. This status is kept only in memory for the current window, so after a reload it resets to **Unknown** until the agent records it again. You can re-run the check anytime with the refresh button beside the section heading.
 
 Once you approve a plan, **reopening it keeps the Approve Plan button disabled** (with a *"Plan already approved"* tooltip) — matching how the project and debug plan previews behave — so reopening an already-approved plan can't accidentally re-approve it and re-trigger the deploy agent. Approval is tracked per plan by the extension (the deployment plan is the pipeline's `prepare-plan.json`, which the agent doesn't mark as approved). You can still request changes: if you submit feedback and Copilot regenerates the plan, the new plan is no longer "approved" and the **Approve Plan** button re-enables.
@@ -545,7 +576,7 @@ The extension exposes these tools to Copilot through the `vscode-azureresourcegr
 | `start_project_integrate` | Starts the `azure-project-integrate` agent in a new session. |
 | `start_local_development` | Starts the `azure-debug-plan` agent in a new session. |
 | `start_azure_debug_generate` | Starts the `azure-debug-generate` agent in a new session. |
-| `start_deployment` | Starts the `azure-deploy` agent in a new session. |
+| `start_deployment` | Starts a deploy agent in a new session. Optional `target` is `azure` (`azure-deploy`) or `appServiceBuilder` (`azure-builder-deploy`). When `target` is omitted, the tool asks the user to choose. If the user cancels, the tool starts nothing and reports that. An optional `prompt` applies only to `azure`. |
 | `capture_deployment_inventory` | Snapshots the subscription's Azure resources (baseline before deploy, capture after) and diffs them to record what the session created, classifying each as expected/failed/orphaned/unverified. Report‑only — never deletes. |
 | `open_database_migration_access` | Last‑resort database access for post‑deploy migrations. Adds a **single‑IP** firewall allow rule and records it first, so the extension can remove it even if the session dies. Refuses a server whose public network access is disabled or unconfirmed rather than opening it. |
 | `close_database_migration_access` | Removes the temporary rule that `open_database_migration_access` created and clears its record. Only ever removes rules the extension created, so it can't delete one from the generated infrastructure. |
@@ -568,7 +599,10 @@ Everything the flow produces lives in the workspace, so it's inspectable and rev
 | `.github/agents/**` (+ `.version`) | extension | Copied agent instruction files and the version stamp. |
 
 Session/diagnostics state is kept in VS Code **workspaceState** (not files): `copilotOnRails.prompt`,
-`copilotOnRails.createdAt`, and `copilotOnRails.diagnosticEvents` (see below).
+`copilotOnRails.createdAt`, and `copilotOnRails.diagnosticEvents` (see below). The resumable session record
+(`azureResourceGroups.copilotOnRails.session`) also stores the `agent` that ran the current phase. Resuming a deploy started with
+App Service Builder therefore relaunches `azure-builder-deploy` instead of `azure-deploy`. Older records without
+the field resume with the phase's default agent.
 
 `copilotOnRails.firewallLeases` is kept there too. Deploying can involve running outstanding database
 migrations, and if the database can only be reached from your machine, the deploy agent opens a
@@ -776,6 +810,7 @@ Collect before escalating a bug:
 | Open Debug Next Steps View | `copilotOnRails.openDebugNextStepsView` |
 | Open Deploy Plan View | `copilotOnRails.openDeploymentPlanView` |
 | Open Deploy Results View | `copilotOnRails.openDeployResultView` |
+| Deploy Project with Copilot... | `copilotOnRails.startDeployment` |
 | Report Issue | `copilotOnRails.reportIssue` |
 | Inspect Copilot on Rails Diagnostics | `copilotOnRails.inspectDiagnostics` |
 | Refresh (Azure Project view) | `azureProject.refresh` |
@@ -790,6 +825,7 @@ Collect before escalating a bug:
 | `azure-debug-plan` | `resources/agents/azure-debug-plan.agent.md` | `azure-debug-plan/` |
 | `azure-debug-generate` | `resources/agents/azure-debug-generate.agent.md` | `azure-debug-generate/` |
 | `azure-deploy` | `resources/agents/azure-deploy.agent.md` | *(shared)* `shared-references/` |
+| `azure-builder-deploy` | `resources/agents/azure-builder-deploy.agent.md` | `azure-builder-deploy/` |
 
 ## Related docs
 

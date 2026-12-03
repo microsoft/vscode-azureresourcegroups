@@ -13,7 +13,7 @@ import { type LoadingViewConfiguration } from '../views/utils/viewConfigTypes';
 import { openFrontendPreviewView } from './openFrontendPreviewView';
 import { openLocalDevNextStepsView } from './openLocalDevNextStepsView';
 import { openScaffoldNextStepsView } from './openScaffoldNextStepsView';
-import { buildResumePrompt, markSessionActiveInWindow, type ProjectPhase, readSessionState, resumeAgentFor } from './projectSession';
+import { buildResumePrompt, markSessionActiveInWindow, type ProjectPhase, readSessionState, resumeAgentForState } from './projectSession';
 import { readProjectPlanStatus } from './utils/planStatus';
 
 /**
@@ -83,7 +83,7 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
         return;
     }
 
-    await openChatWithAgent(context, resumeAgentFor(state.phase), buildResumePrompt(state), RESUME_LOADING[state.phase]);
+    await openChatWithAgent(context, resumeAgentForState(state), buildResumePrompt(state), RESUME_LOADING[state.phase]);
 }
 
 /**

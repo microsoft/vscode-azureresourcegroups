@@ -32,6 +32,8 @@ function getDeployResultViewStrings(): DeployResultViewStrings {
         regionLabel: vscode.l10n.t('Region'),
         elapsedLabel: vscode.l10n.t('Elapsed'),
         healthLabel: vscode.l10n.t('Health'),
+        deploymentTargetLabel: vscode.l10n.t('Deployed with'),
+        appServiceBuilderTarget: vscode.l10n.t('App Service Builder (preview)'),
 
         endpointsHeading: vscode.l10n.t('Endpoints'),
         endpointNameHeader: vscode.l10n.t('Name'),
@@ -79,6 +81,7 @@ function getDeployResultViewStrings(): DeployResultViewStrings {
 
         cleanupHeading: vscode.l10n.t('Clean Up'),
         cleanupHint: vscode.l10n.t('Run this command to delete every resource this deployment created.'),
+        builderCleanupHint: vscode.l10n.t('Run this command with the App Service Builder CLI to delete the Builder app this deployment created.'),
         copyButtonAriaLabel: vscode.l10n.t('Copy command'),
         copiedLabel: vscode.l10n.t('Copied'),
 
