@@ -29,9 +29,9 @@ Run read-only checks and report every missing prerequisite at once:
 | Node.js 22 or later | `node --version` | Tell the user to install Node.js 22+. |
 | Builder CLI | `builder --version` | Tell the user to install it from the [Builder CLI quickstart](https://builder.appservice.azure.com/docs/quickstarts/builder-cli/) and rerun. **Never install it yourself.** |
 | Flags for this release | `builder app create --help`, `builder app deploy --help` | Use only the flags listed. |
-| .NET runtime 10+ (manifest validation only) | `dotnet --list-runtimes` | Skip local validation and say so. Deploy still works without it. |
+| .NET 10 runtime (manifest validation only) | `dotnet --list-runtimes` | Look for `Microsoft.NETCore.App 10.x`; a newer major alone doesn't satisfy the analyzer. If missing, skip local validation and say so. Deploy still works without it. |
 
-When .NET is available, run `builder manifest validate builder.yaml --json`. Validation changes no files and runs no build. Fix only `builder.yaml` errors, show the diff, and validate again. If the errors require restructuring application code, fall back.
+When .NET 10 is available, run `builder manifest validate . --json`. The argument is the repository directory that contains `builder.yaml`, not the manifest file. Validation changes no files and runs no build. Fix only `builder.yaml` errors, show the diff, and validate again. If the errors require restructuring application code, fall back.
 
 ## Approval gates
 
@@ -59,9 +59,10 @@ builder app create --name "<app>" --subscription "<sub>" --resource-group "<rg>"
 After the second approval:
 
 ```bash
-builder app deploy --name "<app>" --subscription "<sub>" --resource-group "<rg>" --source . --manifest builder.yaml --json
+builder app deploy --name "<app>" --subscription "<sub>" --resource-group "<rg>" --source . --json
 ```
 
+- `--source .` packages the workspace (honoring ignore rules such as `.gitignore`) and uses the root `builder.yaml`. Don't pass `--manifest`: it is valid only with `--source-archive`.
 - Deployment waits by default. Don't add `--no-wait`.
 - Never pass `--yes` to `builder app delete`, and never delete an app in this agent.
 - If either command times out, fails mid-wait, or reports an unknown outcome: run `builder app show … --json` and, if the output names an operation URL, `builder app status "<url>" --json`. Report what you find and ask before any retry. Never create a second app.
@@ -69,10 +70,11 @@ builder app deploy --name "<app>" --subscription "<sub>" --resource-group "<rg>"
 
 ## Verify
 
-1. `builder app show --name "<app>" --subscription "<sub>" --resource-group "<rg>" --json`: record the app URL and the resource `id`. The ID must be `/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/builderApps/<app>`.
-2. Request the app URL. For S1/S2, confirm it serves the frontend (HTTP 200 and HTML), not just any response.
-3. For a `role: web` component with `run.healthCheckPath`, request `<url><healthCheckPath>` and expect 200 (or a configured status code).
-4. `healthStatus`: `healthy` when every check passes, `degraded` when the app answers but a check fails, `unreachable` when it doesn't answer, `unknown` when you couldn't check.
+1. `builder app show --name "<app>" --subscription "<sub>" --resource-group "<rg>" --json`: record the app URL (`properties.runtime.url`), `properties.runtime.runState`, and the resource `id`. The ID must be `/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Web/builderApps/<app>`.
+2. `builder app auth show --name "<app>" --subscription "<sub>" --resource-group "<rg>" --json`: read `properties.mode`. Some directories, including Microsoft's, default new apps to **required** Microsoft Entra sign-in, so unauthenticated requests get `401`. Never change the auth policy to make verification pass; that needs its own explicit approval.
+3. When `mode` is not `required`, request the app URL. For S1/S2, confirm it serves the frontend (HTTP 200 and HTML), not just any response. For a `role: web` component with `run.healthCheckPath`, request `<url><healthCheckPath>` and expect 200 (or a configured status code).
+4. When `mode` is `required`, a `401` from an unauthenticated request means the app is protected, not broken. Rely on the deploy result instead: `status: Succeeded` with `runState: running` means Builder's own deployment health check passed. Tell the user to open the URL in a browser and sign in to see the app.
+5. `healthStatus`: `healthy` when every check you ran passes, or when sign-in is required and the deploy succeeded with `runState: running`; `degraded` when the app answers but a check fails; `unreachable` when it doesn't answer; `unknown` when you couldn't check. When sign-in is required, add a `warnings` entry saying so.
 
 A successful deploy command doesn't prove the app serves the right content. Report what you actually observed.
 
@@ -123,6 +125,7 @@ Finalize `.copilot-azure/sessions/{sessionId}/deploy-result.json`. These are the
 Then write `.copilot-azure/sessions/{sessionId}/deployment-summary.md`:
 
 - The live URL(s) and what you verified.
+- Whether the app requires sign-in (from `builder app auth show`) and who can sign in.
 - The `builder.yaml` scenario (S1–S4) and component list.
 - For S4, the service connections the user must configure on the app.
 - The preview/dev-test warning.

@@ -464,11 +464,14 @@ For a supported project, the agent:
 
 1. Writes `builder.yaml` at the workspace root and shows it as a diff.
 2. Checks for Node.js 22+ and the Builder CLI without installing either, and validates the manifest with
-   `builder manifest validate --json` when the .NET 10 runtime is available.
+   `builder manifest validate . --json` when the .NET 10 runtime is available.
 3. Asks for approval to create the Builder app (`builder app create … --location westus2`), then separately
-   for approval to deploy your local source (`builder app deploy … --source . --manifest builder.yaml`).
+   for approval to deploy your local source (`builder app deploy … --source .`).
 4. Verifies the live URL and the app's own health route, writes `deploy-result.json` and
    `deployment-summary.md` under `.copilot-azure/sessions/{id}/`, and opens the **Deployment results** view.
+   Some directories, including Microsoft's, require Microsoft Entra sign-in for new Builder apps by default.
+   The agent then relies on Builder's deployment health check rather than an unauthenticated request, and tells
+   you to sign in to the URL in a browser. It never changes the app's sign-in policy without your approval.
 
 For a Builder deployment, the Deployment results view lists the Builder app and shows its cleanup command,
 `builder app delete --name … --subscription … --resource-group …`. The command deletes **only the Builder
