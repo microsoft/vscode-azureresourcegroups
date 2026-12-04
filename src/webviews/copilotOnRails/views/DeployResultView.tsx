@@ -286,10 +286,7 @@ export const DeployResultView = (): JSX.Element => {
                                     <td>{endpoint.label}</td>
                                     <td>
                                         {getHttpUrl(endpoint.url) ? (
-                                            <a
-                                                href={getHttpUrl(endpoint.url)}
-                                                onClick={(e) => { e.preventDefault(); openExternal(endpoint.url); }}
-                                            >
+                                            <a href={getHttpUrl(endpoint.url)}>
                                                 {endpoint.url}
                                             </a>
                                         ) : endpoint.url}

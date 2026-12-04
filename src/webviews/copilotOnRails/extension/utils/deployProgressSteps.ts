@@ -29,6 +29,7 @@ export type DeployProgressSignals = {
 /** Step identifiers, exported so tests and callers don't duplicate the string literals. */
 export const deployProgressStepIds = {
     scaffold: 'scaffold',
+    confirm: 'confirm',
     provision: 'provision',
     verify: 'verify',
 } as const;
@@ -82,10 +83,10 @@ function isScaffoldDone(signals: DeployProgressSignals): boolean {
 }
 
 /**
- * Maps the observable App Onboard artifacts onto the three post-approval deployment steps.
+ * Maps the observable App Onboard artifacts onto the post-plan-approval deployment steps.
  *
  * Approving the deployment plan happens at the pipeline's *scaffold* gate, so the work still
- * ahead of the user is: generate IaC → provision + deploy → verify. Each step's status is derived
+ * ahead of the user is: generate IaC → preflight + confirm → provision + deploy → verify. Each step's status is derived
  * only from evidence on disk (`completedPhases`, `currentPhase`, and whether `deploy-result.json`
  * exists yet) so the view never claims progress the agent hasn't actually made.
  */
@@ -93,12 +94,13 @@ export function buildDeployProgressSteps(signals: DeployProgressSignals): Loadin
     const completed = new Set(signals.completedPhases ?? []);
     const deployStatus = signals.deployStatus;
     const scaffoldDone = isScaffoldDone(signals);
+    const deployStarted = deployStatus !== undefined || completed.has('deploy');
 
     // A terminal failure always wins: the agent can mark the deploy phase complete in
     // `completedPhases` even when the deployment itself did not succeed.
     const deployFailed = deployStatus === 'failed';
-    // The agent opens `deploy-result.json` with `status: "in-progress"` *before* running its first
-    // Azure command, so the record merely existing means provisioning started — not that it ended.
+    // The agent writes the result skeleton after the chat approval gate, before deployment.
+    // Entering the deploy phase alone also covers preflight and does not establish approval.
     const deployFinished = !deployFailed && (deployStatus === 'succeeded' || completed.has('deploy'));
 
     const steps: LoadingStep[] = [
@@ -108,9 +110,14 @@ export function buildDeployProgressSteps(signals: DeployProgressSignals): Loadin
             status: scaffoldDone ? 'done' : 'active',
         },
         {
+            id: deployProgressStepIds.confirm,
+            label: vscode.l10n.t('Preflight checks and deployment confirmation'),
+            status: deployStarted ? 'done' : scaffoldDone ? 'active' : 'pending',
+        },
+        {
             id: deployProgressStepIds.provision,
             label: vscode.l10n.t('Provisioning Azure resources'),
-            status: !scaffoldDone
+            status: !deployStarted
                 ? 'pending'
                 : deployFailed ? 'failed' : deployFinished ? 'done' : 'active',
         },
@@ -127,16 +134,20 @@ export function buildDeployProgressSteps(signals: DeployProgressSignals): Loadin
 }
 
 /** Spinner heading for the deployment phase. */
-export function buildDeployProgressTitle(_signals: DeployProgressSignals): string {
-    return vscode.l10n.t('Deploying your project to Azure…');
+export function buildDeployProgressTitle(signals: DeployProgressSignals): string {
+    return signals.deployStatus !== undefined || signals.completedPhases?.includes('deploy')
+        ? vscode.l10n.t('Deploying your project to Azure…')
+        : vscode.l10n.t('Preparing your Azure deployment…');
 }
 
 /** Supporting copy shown under the spinner, matched to the step that is currently running. */
 export function buildDeployProgressMessage(steps: readonly LoadingStep[]): string {
     const activeId = steps.find((step) => step.status === 'active')?.id;
     switch (activeId) {
+        case deployProgressStepIds.confirm:
+            return vscode.l10n.t('Copilot is running preflight checks or waiting for deployment confirmation. Check the Chat view for updates or a question to answer before Azure resources are created.');
         case deployProgressStepIds.provision:
-            return vscode.l10n.t('Copilot is preparing to create your Azure resources. You may be asked in the Chat view to confirm your deployment.');
+            return vscode.l10n.t('Copilot is provisioning your Azure resources and deploying your application.');
         case deployProgressStepIds.verify:
             return vscode.l10n.t('Copilot is health-checking the deployment. The results will open here when it finishes.');
         case deployProgressStepIds.scaffold:
