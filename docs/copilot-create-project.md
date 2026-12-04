@@ -236,6 +236,10 @@ matching the selected runner.
   <img src="images/copilot-create-project/05-plan-preview.png" alt="Plan preview — plan document" />
 </p>
 
+<p align="center">
+  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI colors with the fixed color sample" />
+</p>
+
 Legacy projects may also show an existing UI Preview card:
 
 <p align="center">
