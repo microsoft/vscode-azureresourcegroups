@@ -176,7 +176,7 @@ Every page that displays data MUST cover all four states with real library primi
 
 ### Mock State Switcher (STANDARD — always scaffold it)
 
-Four states MUST be reachable in running preview **without code edits or server restart**. No project exceptions: **every scaffolded frontend with a data-bearing page ships the same dev-only Mock State Switcher**, using one shared override so reviewers and preview gate can flip `data → loading → empty → error`. Follow this fixed cross-project contract:
+Four states MUST be reachable in running preview **without code edits or server restart**. No project exceptions: **every scaffolded frontend with a data-bearing page ships the same dev-only Mock State Switcher**, using one shared override so reviewers can flip `data → loading → empty → error` when inspecting the optional preview. Follow this fixed cross-project contract:
 
 | Piece | Standard |
 |-------|----------|

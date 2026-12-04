@@ -25,14 +25,14 @@
 
 ---
 
-## ⚠️ Preview compatibility — the "Approve UI" iframe MUST be able to load your dev server
+## ⚠️ Preview compatibility — the optional iframe MUST be able to load your dev server
 
-After scaffolding, `open_frontend_preview_view` opens **Approve UI**, **starts the frontend dev server**, and renders a **VS Code webview iframe**. User clicks **Approve UI** to integrate. If iframe cannot load app, user is **stuck**: normal browser may work while preview is blank/"Starting…" and **Approve UI never enables**. Ensure preview loads:
+When requested, `open_frontend_preview_view` **starts the frontend dev server** and renders the running app in a **VS Code webview iframe**. Integration starts independently and does not wait for the preview. The app can work in a normal browser while the iframe is blank or stuck on "Starting…", so ensure the optional preview loads:
 
 - **Embeddable, reachable dev server.** In `vite.config`, set `server: { host: true, allowedHosts: true, strictPort: false }` (Angular: `ng serve --host 0.0.0.0 --disable-host-check`; Next.js: `next dev -H 0.0.0.0`). `host: true` enables webview/forwarded-port access (remote, Codespaces, Dev Container, SSH); `allowedHosts: true` prevents forwarded/webview-origin 403; `strictPort: false` allows free port if default is busy. See [architecture.md](.github/agents/shared-references/architecture.md) → Frontend Dev Server Configuration.
-- **Keep `dev`/`start` a real server.** It prints `http://localhost:<port>/` (plain `vite`, `next dev`, `ng serve`), never `vite build --watch` or build-only script. Preview waits for URL before enabling **Approve UI**; non-serving scripts time out on "Starting…".
+- **Keep `dev`/`start` a real server.** It prints `http://localhost:<port>/` (plain `vite`, `next dev`, `ng serve`), never `vite build --watch` or build-only script. The preview waits for the URL; non-serving scripts time out on "Starting…".
 - **Never frame-bust dev server.** No `X-Frame-Options` header or `<meta http-equiv="Content-Security-Policy" content="… frame-ancestors …">` in `index.html`. Either blocks webview iframe while browser tab works.
-- **No competing dev server.** `open_frontend_preview_view` owns one server; scaffold only *builds* (`npm run build`, per F4). Do **not** run `npm run dev` or scaffold folder-open auto-start VS Code task. Second server creates port contention and preview bind failure.
+- **No competing scaffold server.** `open_frontend_preview_view` owns its server; scaffold only *builds* (`npm run build`, per F4). Do **not** run `npm run dev` or create a folder-open auto-start dev task while scaffolding. During integration, reuse an existing preview server when practical or use a free port; never wait for the optional preview.
 
 ---
 
@@ -41,7 +41,7 @@ After scaffolding, `open_frontend_preview_view` opens **Approve UI**, **starts t
 | Task | Details |
 |------|---------|
 | Initialize frontend project | React + Vite / Vue + Vite / Angular / Svelte (per plan) |
-| **Make the dev server preview-embeddable** | In `vite.config`, set `server: { host: true, allowedHosts: true, strictPort: false }` (Angular: `ng serve --host 0.0.0.0 --disable-host-check`; Next.js: `next dev -H 0.0.0.0`). Keep `dev` a plain server (`vite`); exclude `X-Frame-Options` / `frame-ancestors` CSP from `index.html`. This enables **Approve UI** webview iframe (`/api` proxy added later by integrate). See **Preview compatibility** above. |
+| **Make the dev server preview-embeddable** | In `vite.config`, set `server: { host: true, allowedHosts: true, strictPort: false }` (Angular: `ng serve --host 0.0.0.0 --disable-host-check`; Next.js: `next dev -H 0.0.0.0`). Keep `dev` a plain server (`vite`); exclude `X-Frame-Options` / `frame-ancestors` CSP from `index.html`. This enables the optional preview webview iframe (`/api` proxy added later by integrate). See **Preview compatibility** above. |
 | Create the frontend folder | Use plan path (e.g. `services/web/`) and existing structure; match planned frontend framework |
 | Create local type definitions | Define standalone mock entity types in frontend types folder (e.g. `services/web/src/types/`) |
 | **Define the `ApiClient` interface** | In seam `services/web/src/api/types.ts`, declare `ApiClient` with **one named, typed method per plan API route (Section 7)** (e.g. `listItems(): Promise<Item[]>`, `getItem(id: string): Promise<Item>`, `createItem(input: CreateItemRequest): Promise<Item>`). Add methods for every *other* entity any page, component, or provider renders, even without plan route: assignee/author lookups, signed-in user, category/status reference lists (e.g. `listUsers(): Promise<User[]>`, `getCurrentUser(): Promise<User>`). When `API Login` is `Yes`, include needed auth methods, including `createAccount(input)`, though plan omits auth routes. Reference data still uses seam; mock backs it during scaffold, then integrate maps it to real route/static list. **Interface must cover everything UI renders**; otherwise page must illegally bypass seam. Both mock and future live client implement this **stable seam**, enabling one-file integration swap. |

@@ -5,12 +5,12 @@
 
 import * as vscode from 'vscode';
 import { openChatWithAgent } from '../../../commands/copilotOnRails/openChatWithAgent';
+import { copilotOnRailsCommandIds } from '../../../commands/copilotOnRails/registerCopilotOnRailsCommands';
 import { DEBUG_PLAN_FILE_GLOB, PROJECT_PLAN_FILE_GLOB } from '../../../tree/project/projectPlanFiles';
 import { CopilotOnRailsContext } from '../../../utils/copilotOnRails/CopilotOnRailsContext';
 import { getDebugPlanStatus, LocalDebugPlanStatus } from '../views/utils/parseLocalDebugPlanMarkdown';
 import { ProjectPlanStatus, statusEquals } from '../views/utils/projectPlanStatus';
 import { type LoadingViewConfiguration } from '../views/utils/viewConfigTypes';
-import { openFrontendPreviewView } from './openFrontendPreviewView';
 import { openLocalDevNextStepsView } from './openLocalDevNextStepsView';
 import { openScaffoldNextStepsView } from './openScaffoldNextStepsView';
 import { buildResumePrompt, markSessionActiveInWindow, type ProjectPhase, readSessionState, resumeAgentFor } from './projectSession';
@@ -51,17 +51,10 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
         return;
     }
 
-    // Resuming re-engages the flow in this window, so mark the session active up
-    // front — the resume offer should be dismissed even on paths below that
-    // re-open a view instead of launching a new chat agent.
-    markSessionActiveInWindow();
-
-    // Scaffolding finished at the UI-approval gate: the project is "Awaiting
-    // Integration" but the user hasn't approved the UI yet (its "Approve UI"
-    // button is what hands off to the integrate agent). Re-open the Frontend
-    // Preview so they can approve, rather than resuming a chat session.
+    // Scaffolding completed before integration started, including sessions
+    // created by versions that stopped at the former preview gate.
     if (state.phase === 'scaffold' && await isAwaitingIntegration()) {
-        await openFrontendPreviewView(context);
+        await vscode.commands.executeCommand(copilotOnRailsCommandIds.startProjectIntegrate);
         return;
     }
 
@@ -70,6 +63,7 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
     // local development / deploy). Re-open that view rather than resuming the
     // integrate chat, which already completed its work.
     if (state.phase === 'integrate' && await isIntegrationComplete()) {
+        markSessionActiveInWindow();
         openScaffoldNextStepsView(context);
         return;
     }
@@ -79,6 +73,7 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
     // view (deploy / iterate / run API tests) that the debug-generate agent opens
     // on completion — not another debug-plan chat. Re-open that view instead.
     if (state.phase === 'debug' && await isDebugConfigImplemented()) {
+        markSessionActiveInWindow();
         await openLocalDevNextStepsView(context);
         return;
     }
@@ -88,8 +83,7 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
 
 /**
  * True when `.azure/project-plan.md` reports the `Awaiting Integration` status —
- * the point at which the scaffold agent has finished and opened the frontend
- * UI-approval gate, but the hand-off to integration has not yet happened.
+ * the point at which scaffolding has finished but integration has not started.
  */
 async function isAwaitingIntegration(): Promise<boolean> {
     return statusEquals(await readProjectPlanStatus(PROJECT_PLAN_FILE_GLOB), ProjectPlanStatus.awaitingIntegration);

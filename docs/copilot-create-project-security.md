@@ -43,6 +43,10 @@ API. Preview page slugs use kebab case and must match `[a-z0-9]+(?:-[a-z0-9]+)*`
 `../outside` must fail validation before the code constructs `<slug>.html`; joining first would let the
 artifact escape the preview directory.
 
+The on-demand frontend preview executes a workspace project's dev script. Its explicit, cached, and
+integration-plan-derived folder paths must be relative to the workspace; resolve symlinks for both the
+folder and its `package.json` and reject paths that leave the workspace before starting a process.
+
 When reading a `package.json` from the user's project workspace, require an object root. Require
 `dependencies`, `devDependencies`, and `scripts` to be object records when present. Preserve entries whose
 values are strings and drop entries with other value types. When key presence changes behavior, use an

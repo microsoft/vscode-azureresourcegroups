@@ -3,14 +3,15 @@
  *  Licensed under the MIT License. See License.md in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { UserCancelledError } from "@microsoft/vscode-azext-utils";
 import * as fs from "fs";
+import * as path from "path";
 import * as vscode from "vscode";
 import { ext } from "../../../extensionVariables";
 import { INTEGRATION_PLAN_FILE_GLOB } from "../../../tree/project/projectPlanFiles";
 import { CopilotOnRailsContext } from "../../../utils/copilotOnRails/CopilotOnRailsContext";
 import { isJsonObject, readStringRecord } from "../shared/jsonUtils";
 import { FrontendPreviewViewController } from "./controllers/FrontendPreviewViewController";
-import { closeLoadingView } from "./openLoadingView";
 
 let controller: FrontendPreviewViewController | undefined;
 
@@ -24,8 +25,8 @@ const DEFAULT_FRONTEND_FOLDER = 'services/web';
 const FRONTEND_FOLDERS_KEY = 'azureResourceGroups.copilotOnRails.frontendFolders';
 
 /**
- * Open the frontend preview + UI-approval webview. Starts the frontend dev
- * server and renders it in an iframe behind an "Approve UI" gate.
+ * Open the optional frontend preview. Starts the frontend dev server and
+ * renders it in an iframe without affecting the integration hand-off.
  *
  * @param frontendFolder Optional workspace-relative path to the frontend
  *                       project. When omitted, the most recently recorded folder
@@ -33,13 +34,14 @@ const FRONTEND_FOLDERS_KEY = 'azureResourceGroups.copilotOnRails.frontendFolders
  *                       to {@link DEFAULT_FRONTEND_FOLDER}.
  */
 export async function openFrontendPreviewView(_context: CopilotOnRailsContext, frontendFolder?: string): Promise<void> {
-    const folder = await resolveFrontendFolder(frontendFolder);
-    if (!folder) {
-        return;
+    if (!vscode.workspace.isTrusted) {
+        throw new Error(vscode.l10n.t('Trust this workspace before opening the frontend preview.'));
     }
-
-    closeLoadingView();
-
+    const folder = await resolveFrontendFolder(frontendFolder)
+        ?? (frontendFolder?.trim() ? undefined : await selectFrontendFolder());
+    if (!folder) {
+        throw new Error(vscode.l10n.t('Could not find a frontend project with a package.json in this workspace.'));
+    }
     if (controller) {
         controller.revealToForeground(vscode.ViewColumn.Active);
         return;
@@ -62,27 +64,66 @@ async function resolveFrontendFolder(frontendFolder: string | undefined): Promis
         return undefined;
     }
 
+    if (workspaceRoot.scheme !== 'file' && !(workspaceRoot.scheme === 'vscode-remote' && vscode.env.remoteName)) {
+        throw new Error(vscode.l10n.t('Frontend preview requires a workspace on the extension host file system.'));
+    }
 
-    const candidates = [
-        frontendFolder?.trim(),
-        ...readFrontendFolders(),
-        ...await frontendFoldersFromIntegrationPlan(workspaceRoot),
-        DEFAULT_FRONTEND_FOLDER,
-    ];
+    const requestedFolder = frontendFolder?.trim();
+    const candidates = requestedFolder
+        ? [requestedFolder]
+        : [...readFrontendFolders(), ...await frontendFoldersFromIntegrationPlan(workspaceRoot), DEFAULT_FRONTEND_FOLDER];
 
     for (const relative of candidates) {
         if (!relative) {
             continue;
         }
-        const candidate = vscode.Uri.joinPath(workspaceRoot, ...relative.split(/[\\/]+/));
-        if (hasPackageJson(candidate)) {
+        const candidate = resolveWorkspaceFrontendFolder(workspaceRoot, relative);
+        if (candidate.kind === 'unsafe') {
+            if (relative === requestedFolder) {
+                throw new Error(vscode.l10n.t('The frontend project must be inside the current workspace.'));
+            }
+            ext.outputChannel.warn(vscode.l10n.t('Ignored a frontend project path outside the current workspace.'));
+        } else if (candidate.kind === 'found') {
             // Record the folder that actually resolved so a later resume (which
             // reopens the preview with no argument) finds it directly.
             await rememberFrontendFolder(relative);
-            return candidate;
+            return candidate.uri;
         }
     }
 
+    return undefined;
+}
+
+async function selectFrontendFolder(): Promise<vscode.Uri | undefined> {
+    const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri;
+    if (!workspaceRoot) {
+        return undefined;
+    }
+
+    const selected = await vscode.window.showOpenDialog({
+        canSelectFiles: false,
+        canSelectFolders: true,
+        canSelectMany: false,
+        defaultUri: workspaceRoot,
+        openLabel: vscode.l10n.t('Open Frontend Preview'),
+        title: vscode.l10n.t('Select the frontend project folder'),
+    });
+    if (!selected?.[0]) {
+        throw new UserCancelledError('selectFrontendFolder');
+    }
+    if (selected[0].scheme !== workspaceRoot.scheme || selected[0].authority !== workspaceRoot.authority) {
+        throw new Error(vscode.l10n.t('The frontend project must be inside the current workspace.'));
+    }
+
+    const relative = path.relative(workspaceRoot.fsPath, selected[0].fsPath) || '.';
+    const result = resolveWorkspaceFrontendFolder(workspaceRoot, relative);
+    if (result.kind === 'found') {
+        await rememberFrontendFolder(relative);
+        return result.uri;
+    }
+    if (result.kind === 'unsafe') {
+        throw new Error(vscode.l10n.t('The frontend project must be inside the current workspace.'));
+    }
     return undefined;
 }
 
@@ -119,9 +160,46 @@ async function frontendFoldersFromIntegrationPlan(workspaceRoot: vscode.Uri): Pr
     }
 
     return [...tokens].filter((relative) => {
-        const dir = vscode.Uri.joinPath(workspaceRoot, ...relative.split('/'));
-        return hasPackageJson(dir) && isFrontendProject(dir);
+        const candidate = resolveWorkspaceFrontendFolder(workspaceRoot, relative);
+        if (candidate.kind === 'unsafe') {
+            ext.outputChannel.warn(vscode.l10n.t('Ignored a frontend project path outside the current workspace.'));
+        }
+        return candidate.kind === 'found' && isFrontendProject(candidate.uri);
     });
+}
+
+type FrontendFolderResolution = { kind: 'found'; uri: vscode.Uri } | { kind: 'missing' | 'unsafe' };
+
+/** Resolve a workspace-relative project and its package manifest without following links outside the workspace. */
+export function resolveWorkspaceFrontendFolder(workspaceRoot: vscode.Uri, relative: string): FrontendFolderResolution {
+    if (path.posix.isAbsolute(relative) || path.win32.isAbsolute(relative) || path.win32.parse(relative).root
+        || relative.includes('\0') || relative.split(/[\\/]+/).includes('..')) {
+        return { kind: 'unsafe' };
+    }
+
+    const candidate = vscode.Uri.joinPath(workspaceRoot, ...relative.split(/[\\/]+/));
+    try {
+        const root = fs.realpathSync(workspaceRoot.fsPath);
+        const folder = fs.realpathSync(candidate.fsPath);
+        if (!isWithinFolder(root, folder)) {
+            return { kind: 'unsafe' };
+        }
+        const manifest = fs.realpathSync(path.join(folder, 'package.json'));
+        if (!isWithinFolder(root, manifest)) {
+            return { kind: 'unsafe' };
+        }
+        return fs.statSync(manifest).isFile() ? { kind: 'found', uri: candidate } : { kind: 'missing' };
+    } catch (error) {
+        if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
+            return { kind: 'missing' };
+        }
+        throw error;
+    }
+}
+
+function isWithinFolder(root: string, target: string): boolean {
+    const relative = path.relative(root, target);
+    return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 /** Frontend framework dependencies used to tell a frontend folder from a backend one. */
@@ -149,9 +227,4 @@ function isFrontendProject(dir: vscode.Uri): boolean {
     } catch {
         return false;
     }
-}
-
-/** True when `dir` directly contains a `package.json`. */
-function hasPackageJson(dir: vscode.Uri): boolean {
-    return fs.existsSync(vscode.Uri.joinPath(dir, 'package.json').fsPath);
 }

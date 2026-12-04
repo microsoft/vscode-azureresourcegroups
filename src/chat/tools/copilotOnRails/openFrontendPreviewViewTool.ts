@@ -18,7 +18,7 @@ const openFrontendPreviewViewInputSchema = z.object({
 
 export const openFrontendPreviewViewTool: CopilotTool<typeof openFrontendPreviewViewInputSchema, typeof UnspecifiedOutputSchema> = {
     name: openFrontendPreviewViewToolName,
-    description: 'Open the Frontend Preview webview to review and approve the running frontend app.',
+    description: 'Optionally open the Frontend Preview webview to inspect the running frontend app.',
     inputSchema: openFrontendPreviewViewInputSchema,
     annotations: {
         openWorldHint: false,

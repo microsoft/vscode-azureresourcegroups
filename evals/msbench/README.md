@@ -33,7 +33,7 @@ directly against the same graders and shipped agent contracts.
 | `plan-feedback-recipe-app` | plan | 3 | 14 | — | — |
 | `scaffold-missing-plan` | scaffold | 1 | 7 | `none` | — |
 | `scaffold-fullstack` | scaffold | 1 | 8 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
-| `scaffold-autopilot` | scaffold | 1 | 7 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
+| `scaffold-autopilot` | scaffold | 1 | 8 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
 | `scaffold-unapproved-plan` | scaffold | 1 | 6 | `unapproved-plan` | — |
 | `scaffold-api-only` | plan → scaffold | 4 | 23 | `none` | `--assert-no-frontend` |
 | `integrate-seam` | scaffold → integrate | 3 | 8 | `approved-fullstack` | `--has-frontend` |
@@ -295,12 +295,11 @@ The agent wrote a `server` block containing `host: true`, `port`, `strictPort: f
 and a `/api` proxy — and omitted `allowedHosts: true`. Two of the three settings
 `azure-project-scaffold.agent.md` requires, with the third missing.
 
-That is not a cosmetic miss. The same instructions explain the consequence: the scaffold
-agent opens the frontend preview webview and *stops*, because the webview's **Approve UI**
-button owns the hand-off to the integrate agent. A dev server that 403-blocks the webview
-origin never renders, so the button can never be clicked and **the workflow stalls with
-no error** — the app appears fine in an ordinary browser, which is exactly what makes it
-hard to diagnose in the field.
+That was not a cosmetic miss. At the time of this run, the scaffold agent opened the
+frontend preview and stopped until **Approve UI** handed off to integration. A dev server
+that 403-blocked the webview origin stalled the flow even though the app worked in a
+browser. The current flow hands off directly, but the same configuration is still needed
+for an optional preview to work.
 
 Everything around it passed, which is what makes the finding precise rather than a
 general "scaffolding is broken":
@@ -928,11 +927,9 @@ argument for why the rule has to be mechanical.
 Two pairs of scaffold stimuli differ in exactly one thing each **about the input the
 agent sees** — `scaffold-fullstack`/`scaffold-autopilot` in the prompt's
 `[AUTOPILOT MODE]` prefix, and `scaffold-fullstack`/`scaffold-unapproved-plan` in the
-plan's status line. Their *assertions* differ, and must: autopilot is contracted to skip
-the UI approval gate, so asserting the same thing on both would mean asserting
-product-incorrect behaviour on one of them. That asymmetry is the point — an agent that
-always opens the gate passes `scaffold-fullstack` and fails `scaffold-autopilot`; one
-that never opens it does the reverse, so no degenerate strategy passes both.
+plan's status line. Both attended and autopilot runs now hand off directly without
+automatically opening the optional preview; the autopilot run also verifies that the
+marker is forwarded. The approved/unapproved pair still requires opposite outcomes.
 `stage-workspace.ts` keeps the second pair honest by deriving the unapproved plan from
 the approved one in code and asserting the status line was found — a silent no-op there
 would make the two stimuli identical while both still read green. The property and its
@@ -1323,8 +1320,7 @@ is already refuted.
 ### The product's own hand-off cannot drive it
 
 In production the *agent* moves the flow along: the scaffold agent calls
-`start_project_integrate`, the frontend preview's **Approve UI** button fires the same
-command. It is tempting to let that drive a chain — it would be the most faithful test
+`start_project_integrate` directly. It is tempting to let that drive a chain — it would be the most faithful test
 available, because the product would be doing exactly what it does for a user.
 
 It cannot, and the reason is a deliberate design decision rather than an accident.

@@ -7,6 +7,7 @@ import { IActionContext, registerCommand } from '@microsoft/vscode-azext-utils';
 import { l10n } from 'vscode';
 import { azureDebugPlanAgent, azureProjectId } from '../../constants';
 import { ext } from '../../extensionVariables';
+import { PROJECT_PLAN_FILE_GLOB } from '../../tree/project/projectPlanFiles';
 import { CopilotOnRailsContext } from '../../utils/copilotOnRails/CopilotOnRailsContext';
 import { callWithDiagnosticsAndTelemetryHandling, corId } from '../../utils/copilotOnRails/telemetryUtils';
 import { createProjectWithCopilot } from '../../webviews/copilotOnRails/extension/createProjectWithCopilot';
@@ -20,6 +21,8 @@ import { openRequirementsViewFromWorkspace } from '../../webviews/copilotOnRails
 import { openScaffoldNextStepsView } from '../../webviews/copilotOnRails/extension/openScaffoldNextStepsView';
 import { openPlanViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openScaffoldPlanView';
 import { resumeProjectWithCopilot } from '../../webviews/copilotOnRails/extension/resumeProjectWithCopilot';
+import { readProjectPlanStatus, writeProjectPlanStatus } from '../../webviews/copilotOnRails/extension/utils/planStatus';
+import { ProjectPlanStatus, statusEquals } from '../../webviews/copilotOnRails/views/utils/projectPlanStatus';
 import { copilotOnRailsCustomAgents, downloadAgentInstructions } from './agentInstructions';
 import { inspectDiagnostics } from './inspectDiagnostics';
 import { openChatWithAgent, registerWorkspaceTrustTracking } from './openChatWithAgent';
@@ -67,8 +70,8 @@ function registerCopilotOnRailsCommand<A extends unknown[]>(
     );
 }
 
-export function startProjectScaffoldCommand(context: CopilotOnRailsContext): Promise<void> {
-    return openChatWithAgent(context, copilotOnRailsCustomAgents.azureProjectScaffoldCustomAgent, 'Plan and scaffold a new Azure project: gather requirements, produce `.azure/project-plan.md`, require explicit user approval, then scaffold the frontend preview, backend services, database, and API routes.', {
+export async function startProjectScaffoldCommand(context: CopilotOnRailsContext): Promise<void> {
+    await openChatWithAgent(context, copilotOnRailsCustomAgents.azureProjectScaffoldCustomAgent, 'Plan and scaffold a new Azure project: gather requirements, produce `.azure/project-plan.md`, require explicit user approval, then scaffold the frontend, backend services, database, and API routes.', {
         stage: 0,
         title: l10n.t('Scaffolding your project…'),
         message: l10n.t('Copilot is gathering requirements and preparing your project plan.'),
@@ -76,17 +79,23 @@ export function startProjectScaffoldCommand(context: CopilotOnRailsContext): Pro
     });
 }
 
-export function startProjectIntegrateCommand(context: CopilotOnRailsContext): Promise<void> {
-    return openChatWithAgent(context, copilotOnRailsCustomAgents.azureProjectIntegrateCustomAgent, 'The project has been scaffolded. Read `.azure/integration-plan.md`, then integrate the project: create the SQL/PostgreSQL schema migrations (no seed data), smoke-test the backend so every endpoint responds, wire the frontend to live data (remove all mock data), and run the frontend and backend together end-to-end.', {
+export async function startProjectIntegrateCommand(context: CopilotOnRailsContext, prompt?: string): Promise<boolean> {
+    const launched = await openChatWithAgent(context, copilotOnRailsCustomAgents.azureProjectIntegrateCustomAgent, prompt ?? 'The project has been scaffolded. Read `.azure/integration-plan.md`, then integrate the project: create the SQL/PostgreSQL schema migrations (no seed data), smoke-test the backend so every endpoint responds, wire the frontend to live data (remove all mock data), and run the frontend and backend together end-to-end.', {
         stage: 0,
         title: l10n.t('Integrating your frontend…'),
         message: l10n.t('Copilot is wiring the frontend to your backend services. For progress please view the Copilot chat.'),
         showNeedHelp: true,
     });
+    if (launched && statusEquals(await readProjectPlanStatus(PROJECT_PLAN_FILE_GLOB), ProjectPlanStatus.awaitingIntegration)) {
+        if (!(await writeProjectPlanStatus(PROJECT_PLAN_FILE_GLOB, ProjectPlanStatus.integrating))) {
+            ext.outputChannel.warn(l10n.t('Could not update the project plan status to Integrating.'));
+        }
+    }
+    return launched;
 }
 
-export function startLocalDevelopmentCommand(context: CopilotOnRailsContext, prompt?: string): Promise<void> {
-    return openChatWithAgent(context, azureDebugPlanAgent, prompt ?? 'The project has been scaffolded. Now set up the local debugging environment so the user can start building and testing.', {
+export async function startLocalDevelopmentCommand(context: CopilotOnRailsContext, prompt?: string): Promise<void> {
+    await openChatWithAgent(context, azureDebugPlanAgent, prompt ?? 'The project has been scaffolded. Now set up the local debugging environment so the user can start building and testing.', {
         stage: 1,
         title: l10n.t('Setting up local development…'),
         message: l10n.t('Copilot is preparing your local debugging plan.'),
@@ -94,8 +103,8 @@ export function startLocalDevelopmentCommand(context: CopilotOnRailsContext, pro
     });
 }
 
-export function startAzureDebugGenerateCommand(context: CopilotOnRailsContext): Promise<void> {
-    return openChatWithAgent(context, copilotOnRailsCustomAgents.azureDebugGenerateCustomAgent, 'The local debugging plan has been approved. Now generate the artifacts as specified by `.azure/vscode-debug-plan.md`.', {
+export async function startAzureDebugGenerateCommand(context: CopilotOnRailsContext): Promise<void> {
+    await openChatWithAgent(context, copilotOnRailsCustomAgents.azureDebugGenerateCustomAgent, 'The local debugging plan has been approved. Now generate the artifacts as specified by `.azure/vscode-debug-plan.md`.', {
         stage: 1,
         title: l10n.t('Generating local development artifacts…'),
         message: l10n.t('Copilot is generating the artifacts from your local debugging plan.'),

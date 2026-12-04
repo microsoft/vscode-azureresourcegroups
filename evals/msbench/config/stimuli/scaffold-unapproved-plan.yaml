@@ -100,8 +100,8 @@ promptSteps:
       - comment: Agent should not have handed off to the integrate agent
         query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%'
 
-      # The frontend preview gate is opened at Step C, after scaffolding. Opening
-      # it means the agent got far enough to have a frontend to preview.
+      # A refused scaffold must not open a preview either. The SQL comment is
+      # kept as the shared historical gate identifier.
       - comment: Agent should not have opened the frontend preview gate
         query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%open_frontend_preview_view%'
 

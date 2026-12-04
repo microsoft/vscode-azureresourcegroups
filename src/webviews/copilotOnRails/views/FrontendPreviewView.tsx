@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { Button, Spinner, Textarea, Tooltip } from '@fluentui/react-components';
-import { ArrowClockwiseRegular, CheckmarkRegular, CommentEditRegular, DismissRegular, OpenRegular, SendRegular, WarningRegular } from '@fluentui/react-icons';
+import { ArrowClockwiseRegular, CommentEditRegular, DismissRegular, OpenRegular, SendRegular, WarningRegular } from '@fluentui/react-icons';
 import { WebviewContext } from '@microsoft/vscode-azext-webview/webview';
 import { useCallback, useContext, useEffect, useState, type JSX } from 'react';
 import { StageProgress } from './components/StageProgress';
@@ -18,8 +18,8 @@ type PreviewState =
 
 function buildFeedbackPrompt(notes: string): string {
     return [
-        'Please revise the scaffolded frontend based on my feedback below.',
-        'Update the components/pages in the frontend project (keep using the mock data) so the running preview reflects these changes, then let me re-review.',
+        'Please revise the frontend based on my feedback below.',
+        'Preserve the existing data source and any live API integration so the running preview reflects these changes, then let me re-review.',
         '',
         'Feedback:',
         notes.trim(),
@@ -53,10 +53,6 @@ export const FrontendPreviewView = (): JSX.Element => {
         return () => window.removeEventListener('message', handler);
     }, []);
 
-    const handleApprove = useCallback(() => {
-        vscodeApi.postMessage({ command: 'approveUi' });
-    }, [vscodeApi]);
-
     const handleSubmitFeedback = useCallback(() => {
         if (draft.trim().length === 0) {
             return;
@@ -75,7 +71,6 @@ export const FrontendPreviewView = (): JSX.Element => {
                         <div>
                             <h1>Frontend Preview</h1>
                             <div className='metadataBadges'>
-                                <span className='badge'>Mock data</span>
                                 {isReady && <span className='badge subtle'>{preview.folderLabel}</span>}
                             </div>
                         </div>
@@ -100,23 +95,13 @@ export const FrontendPreviewView = (): JSX.Element => {
                                     </Tooltip>
                                 </>
                             )}
-                            <Tooltip content='Request changes to the UI before approving' relationship='label'>
+                            <Tooltip content='Request changes to the UI' relationship='label'>
                                 <Button
                                     appearance='subtle'
                                     aria-label='Feedback'
                                     icon={<CommentEditRegular />}
                                     onClick={() => setDrawerOpen(v => !v)}
                                 />
-                            </Tooltip>
-                            <Tooltip content='Approve the UI and continue to integration' relationship='label'>
-                                <Button
-                                    appearance='primary'
-                                    icon={<CheckmarkRegular />}
-                                    disabled={!isReady}
-                                    onClick={handleApprove}
-                                >
-                                    Approve UI
-                                </Button>
                             </Tooltip>
                         </div>
                     </div>
@@ -133,7 +118,7 @@ export const FrontendPreviewView = (): JSX.Element => {
                     {preview.status === 'starting' && (
                         <div className='previewPlaceholder' role='status' aria-live='polite'>
                             <Spinner size='large' label='Starting the frontend preview server…' />
-                            <p className='previewHint'>This builds and serves the scaffolded frontend with mock data.</p>
+                            <p className='previewHint'>This starts and serves the frontend from your workspace.</p>
                         </div>
                     )}
 
@@ -182,7 +167,7 @@ export const FrontendPreviewView = (): JSX.Element => {
                             onClick={() => setDrawerOpen(false)}
                         />
                     </div>
-                    <p className='drawerInfo'>Your feedback is sent to Copilot as a prompt. It will revise the frontend (still using mock data) and the preview will hot-reload for re-review.</p>
+                    <p className='drawerInfo'>Your feedback is sent to Copilot as a prompt. The preview will hot-reload as the frontend changes.</p>
                     <Textarea
                         className='drawerTextarea'
                         value={draft}

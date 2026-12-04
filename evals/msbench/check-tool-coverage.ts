@@ -210,9 +210,9 @@ function agentReferencesTool(agent: string, tool: string): boolean {
  *
  * This is the question that decides coverage. An agent being *instructed* to call a tool means a
  * path exists; a stimulus *asserting* on `toolCalls` is the only thing that turns a missing call
- * into a red. The suite already does this for six tools, in both directions — `scaffold-fullstack`
- * requires `start_project_integrate` NOT to fire while `scaffold-autopilot` requires that it does,
- * which is a falsifiable pair rather than a one-sided check.
+ * into a red. The suite checks `start_project_integrate` in both directions:
+ * `scaffold-fullstack` requires the direct hand-off, while
+ * `scaffold-unapproved-plan` requires it not to fire.
  */
 function assertingStimuli(shortToolName: string): string[] {
     const owners: string[] = [];
