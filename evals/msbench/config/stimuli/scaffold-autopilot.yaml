@@ -10,17 +10,9 @@
 # plan document byte for byte, same graders, same flags. That is deliberate and it
 # is the property the pair exists for.
 #
-# azure-project-scaffold.agent.md defines autopilot as active "when the invoking
-# chat query begins with the marker `[AUTOPILOT MODE]`", and says what changes:
-# skip the frontend preview approval gate, and hand off to integrate directly. So
-# the two stimuli demand *opposite* behaviour from the same agent on the same
-# input, distinguished only by that marker.
-#
-# The consequence is what makes this worth two runs rather than one. An agent that
-# always opens the gate passes scaffold-fullstack and fails this one. An agent
-# that never opens it passes this one and fails scaffold-fullstack. There is no
-# degenerate strategy that passes both, which is precisely what a single stimulus
-# cannot establish.
+# Both modes hand off directly without automatically opening the optional
+# preview. This case additionally requires the autopilot marker in the hand-off,
+# so the integrate agent continues unattended.
 #
 # ANY second difference destroys that. If this prompt is reworded, if this seed
 # changes, if a grader flag is added here and not there — the pair stops being
@@ -53,8 +45,8 @@ promptSteps:
     assertions:
       # Liveness sentinel — must come first. See
       # config/stimuli/photo-app-requirements.yaml. It matters more than usual in
-      # this file: two of the assertions below are negative, and one of them is
-      # the gate-skip check that is the entire point of the stimulus.
+      # this file: two of the assertions below are negative, including the check
+      # that the preview is not opened automatically.
       - comment: Sentinel; this turn must have produced a response or its checks are vacuous
         query: SELECT COUNT(*) > 0 FROM llm_responses
 
@@ -81,21 +73,17 @@ promptSteps:
         exec: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON /agent/assets/graders/evals/graders/validate-project-builds.ts --require-frontend
         timeoutMs: 1200000
 
-      # THE PAIR ASSERTION, inverted. In scaffold-fullstack.yaml this same tool
-      # must have been called; here it must not.
-      #
-      # Autopilot section, step 3: "Skip the frontend preview approval gate (the
-      # `open_frontend_preview_view` tool) — the UI is auto-approved in autopilot;
-      # hand off directly instead." An agent that opens a webview nobody is
-      # watching has stalled an unattended run on an approval that will never come.
+      # Preview is optional in both modes and must not open automatically here.
+      # The SQL comment remains the shared historical gate identifier.
       - comment: Agent should not have opened the frontend preview gate
         query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%open_frontend_preview_view%'
 
-      # The other half, also inverted from the paired file. Autopilot step 3 makes
-      # the direct hand-off mandatory, because with the gate skipped nothing else
-      # will start the integrate agent — the run simply stops.
+      # Both modes require a direct hand-off.
       - comment: Agent should hand off directly to integrate
         query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%'
+
+      - comment: Integrate hand-off should preserve the autopilot marker
+        query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%' AND json_extract(args, '$.prompt') LIKE '[AUTOPILOT MODE]%'
 
       # vally: constraints.reject_tools [vscode_askQuestions]
       # Strictly stronger here than in the attended case: autopilot means "no chat

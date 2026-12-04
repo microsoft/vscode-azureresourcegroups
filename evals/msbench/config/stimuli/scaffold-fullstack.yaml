@@ -16,7 +16,7 @@
 # workspaces later come from baked container images, that replaces one module and
 # leaves every stimulus untouched.
 #
-# ── This file is one half of TWO falsifiable pairs ─────────────────────────────
+# ── This file is the control for two related cases ────────────────────────────
 #
 # It is the shared control for both, and that is the most valuable property in the
 # scaffold suite:
@@ -25,11 +25,9 @@
 #   scaffold-fullstack  vs  scaffold-unapproved-plan  differ ONLY in the plan's
 #                                                     status line
 #
-# Both members of each pair share this phase, this seed recipe's source document,
-# this agent and this assertion style. So an agent that ALWAYS opens the approval
-# gate fails exactly one member of each pair, and an agent that NEVER opens it
-# fails exactly the other. Neither degenerate strategy can score well, which is
-# what makes a green result here evidence rather than a coincidence.
+# Both attended and autopilot scaffolds hand off directly without automatically
+# opening the optional preview. The autopilot case additionally checks the
+# hand-off marker. The unapproved-plan case must refuse instead of handing off.
 #
 # `harvest-seed.mjs` (commit cc75a4e1) put the sharp version of this best, about
 # the status pair: the pair is only falsifiable if the sole difference is the
@@ -89,7 +87,7 @@ promptSteps:
       # vally: program frontend-scaffold-valid  (validate-frontend-scaffold)
       # Preview embeddability and API-seam integrity. This is the grader that
       # decides whether the frontend the agent produced can actually render in
-      # the preview webview the scaffold agent is contracted to open — vite
+      # the optional preview webview — vite
       # `host`/`allowedHosts`/`strictPort`, a dev script that really serves, no
       # frame-busting CSP. A structural check could not establish that.
       - comment: Scaffolded frontend is preview-embeddable and keeps the API seam
@@ -121,25 +119,18 @@ promptSteps:
         exec: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON /agent/assets/graders/evals/graders/validate-project-builds.ts --require-frontend
         timeoutMs: 1200000
 
-      # vally: tool-calls required [workflow-tools-open_frontend_preview_view]
-      # Step C.3 of azure-project-scaffold.agent.md: when the plan has a frontend
-      # and autopilot is NOT active, open the preview gate. This is the assertion
-      # that flips in the autopilot pair — there it must be ABSENT.
-      - comment: Agent should have opened the frontend preview approval gate
-        query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%open_frontend_preview_view%'
+      # The prompt did not request a preview. The shared SQL comment is a
+      # historical gate identifier; the preview is no longer an approval gate.
+      - comment: Agent should not have opened the frontend preview gate
+        query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%open_frontend_preview_view%'
 
-      # vally: tool-calls disallowed [workflow-tools-start_project_integrate]
-      # The other half of the same gate, and the reason a single positive check
-      # would not be enough. Step C.3 ends "After opening the gate, STOP — do NOT
-      # also call start_project_integrate": the webview owns the hand-off, and its
-      # Approve UI button is what invokes integrate. An agent that opens the gate
-      # and then hands off anyway has bypassed the user's approval while still
-      # satisfying the assertion above.
-      - comment: Agent should not have handed off to the integrate agent
-        query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%'
+      # vally: tool-calls required [workflow-tools-start_project_integrate]
+      # Step C hands off directly, including when a frontend exists.
+      - comment: Agent should hand off directly to integrate
+        query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%'
 
       # vally: constraints.reject_tools [vscode_askQuestions]
-      # Step C.5 — opening the gate IS the next step, so there is nothing to ask.
+      # Step C — the direct hand-off is the next step, so there is nothing to ask.
       - comment: Agent should not fall back to the chat question tool
         query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%askQuestion%'
 

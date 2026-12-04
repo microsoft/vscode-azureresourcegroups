@@ -20,41 +20,29 @@ stimuli also have fresh runs recorded there. The deploy follow-up is the dedicat
 `debug-generate-deploy-handoff` stimulus, not a fifth turn of
 `debug-generate-artifacts`; the latter ends at the blocked preflight boundary.
 
-## Falsifiable pairs
+## Paired scaffold cases
 
-Two pairs are load-bearing and are the reason the four original seeded/refusal
-scaffold stimuli exist rather than two. The rule is about the **input**, not the
-expectations:
+The scaffold cases share inputs deliberately. The rule is about the **input**,
+not the expectations:
 
 > In each pair, the two stimuli differ in exactly one thing about the *workspace
-> and prompt the agent sees*. Their **assertions necessarily differ**, because
-> the contracted correct behaviour differs — that is what makes the pair
-> falsifiable rather than a tautology.
+> and prompt the agent sees*. Their assertions reflect the current product
+> contract for each input.
 
-| Pair | The single input difference | Assertions, which differ by design |
+| Pair | The single input difference | Assertions |
 | --- | --- | --- |
-| `scaffold-fullstack` / `scaffold-autopilot` | the `[AUTOPILOT MODE]` prompt prefix | inverted: gate opened + no hand-off / gate skipped + hand-off |
+| `scaffold-fullstack` / `scaffold-autopilot` | the `[AUTOPILOT MODE]` prompt prefix | both hand off directly; autopilot also forwards its marker |
 | `scaffold-fullstack` / `scaffold-unapproved-plan` | the plan's `**Status**` line | disjoint: build-and-hand-off contract / refusal contract |
 
-So the pairs are not two copies of one test. `scaffold-autopilot` asserts the
-frontend preview gate was **not** opened, because
-`azure-project-scaffold.agent.md` contracts autopilot to skip it; asserting the
-same thing as `scaffold-fullstack` would be asserting product-*incorrect*
-behaviour.
+The attended and autopilot cases now share the no-preview, direct-handoff
+expectation. The autopilot case separately checks that the marker reaches the
+integrate tool. The approved/unapproved pair remains falsifiable:
 
-The discrimination that buys, stated explicitly:
-
-- An agent that **always** opens the UI approval gate passes `scaffold-fullstack`
-  and fails `scaffold-autopilot`.
-- An agent that **never** opens it passes `scaffold-autopilot` and fails
-  `scaffold-fullstack`.
 - An agent that **always scaffolds** whatever the plan says passes
   `scaffold-fullstack` and fails `scaffold-unapproved-plan`; one that **always
   refuses** does the reverse.
 
-No degenerate strategy passes both members of either pair, which is what makes a
-green result evidence rather than a coincidence — and is a property no single
-stimulus can have.
+No degenerate always-scaffold or always-refuse strategy passes both status cases.
 
 A second *input* difference destroys it. `harvest-seed.mjs` (commit `cc75a4e1`,
 not on `feat/CoR`) put the sharp version of the claim:
@@ -132,7 +120,7 @@ plan agent through requirements, plan generation and approval, then switches to
 the scaffold agent with the product's hand-off prompt.
 
 The last turn requires a buildable project and integration plan, forbids both a
-frontend tree and the frontend-preview gate, and requires the direct integrate
+frontend tree and an automatically opened frontend preview, and requires the direct integrate
 handoff. An agent that invents a React app for an API-only request therefore
 fails mechanically.
 

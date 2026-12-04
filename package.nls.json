@@ -51,7 +51,7 @@
     "copilotOnRails.downloadAgentInstructions": "Download Azure Agent Instructions",
     "copilotOnRails.openRequirementsView": "Open Project Requirements View",
     "copilotOnRails.openScaffoldPlanView": "Open Scaffold Plan View",
-    "copilotOnRails.openFrontendPreviewView": "Open Frontend Preview View",
+    "copilotOnRails.openFrontendPreviewView": "Open Frontend Preview",
     "copilotOnRails.openScaffoldNextStepsView": "Open Scaffold Next Steps View",
     "copilotOnRails.openDebugPlanView": "Open Debug Plan View",
     "copilotOnRails.openDebugNextStepsView": "Open Debug Next Steps View",

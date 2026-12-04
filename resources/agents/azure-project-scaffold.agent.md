@@ -52,21 +52,15 @@ Phases **strictly ordered**; start later phase only after prior completes:
 
 > **Only after actual read + search confirm plan genuinely absent:** **STOP**—tell user _"No approved project plan found. Create and approve a project plan first with the `azure-project-plan` agent."_ Do **NOT** gather requirements, ask "what kind of app would you like to build?", or write plan; planning belongs to `azure-project-plan` agent.
 
-### Step C — write the integration artifact, then approve the UI and hand off
+### Step C — write the integration artifact and hand off
 
 After scaffolding:
 
 1. Announce **"Scaffolding complete!"**.
 2. **Write mandatory hand-off artifact** `.azure/integration-plan.md` (see "Integration hand-off artifact"); integrate agent consumes it.
-3. **Open frontend preview & UI-approval gate** — **only with frontend and outside autopilot.** Call `open_frontend_preview_view`:
-
-```json
-{ "frontendFolder": "services/web" }
-```
-
-   Set `frontendFolder` only for nondefault `services/web`; otherwise omit (call `{}`). Webview starts frontend dev server, renders **running app (mock data)** in iframe, and shows **Approve UI** header + feedback box—same plan-view approval UX. Webview **owns hand-off**: **Approve UI** calls `copilotOnRails.startProjectIntegrate`; feedback reopens scaffold agent with UI change requests, hot-reloading edits. Because tool **starts and owns this single dev server**, frontend MUST embed in iframe: `vite.config` `server` sets `host: true` + `allowedHosts: true` + `strictPort: false`; `dev` script serves + prints `localhost` URL; `index.html` has no frame-busting headers / `frame-ancestors` CSP. Do **not** start own `npm run dev` or auto-start dev task: second server contends for port and may leave preview "Starting…" while app appears "live" in normal browser. Preview must load for **Approve UI**; otherwise flow stalls. See [frontend-preview-steps.md](.github/agents/azure-project-scaffold/references/frontend-preview-steps.md) → Preview compatibility. After opening gate, **STOP**—do NOT also call `start_project_integrate`.
-4. **Hand off directly to `azure-project-integrate` agent** — **only with NO frontend** (skip preview gate). Call `start_project_integrate` without arguments (`{}`). This starts **new chat session** running `azure-project-integrate`, which reads `.azure/integration-plan.md` + its instructions, wires frontend to live data, smoke-tests backend, creates schema migrations, and verifies app end-to-end.
-5. Do **NOT** ask user next action (no `vscode_askQuestions`). Gate (frontend) or hand-off command (no frontend) **is** next step.
+3. **Hand off directly to `azure-project-integrate` for every project**, including projects with a frontend. Call `start_project_integrate` without arguments (`{}`), or pass the `[AUTOPILOT MODE]` prompt described below in autopilot. This starts a **new chat session** running `azure-project-integrate`, which reads `.azure/integration-plan.md` + its instructions, wires the frontend to live data, smoke-tests the backend, creates schema migrations, and verifies the app end-to-end.
+4. The running frontend preview is **optional**, not a hand-off or approval gate. Users can open **Azure: Open Frontend Preview** from the Command Palette, or request `open_frontend_preview_view` with an optional workspace-relative `frontendFolder`. Do not automatically open it or wait for it before integration. Keep the frontend iframe-compatible: `vite.config` `server` sets `host: true` + `allowedHosts: true` + `strictPort: false`; the `dev` script serves + prints a `localhost` URL; `index.html` has no frame-busting headers / `frame-ancestors` CSP. See [frontend-preview-steps.md](.github/agents/azure-project-scaffold/references/frontend-preview-steps.md) → Preview compatibility.
+5. Do **NOT** ask the user what to do next (no `vscode_askQuestions`); the direct hand-off is the next step.
 
 ### Integration hand-off artifact (`.azure/integration-plan.md`)
 
@@ -81,19 +75,19 @@ Integrate agent starts fresh without chat history; relies entirely on artifact. 
 
 Keep concise + factual: paths + commands checklist, not prose.
 
-### Autopilot mode (overrides the approval gate)
+### Autopilot mode
 
 **Autopilot active when** invoking query starts `[AUTOPILOT MODE]`, **or** `.azure/project-plan.md` contains `executionMode: auto` (front-matter or `**Execution Mode**: auto` row). Run unattended: **no chat questions or manual approval**.
 
 1. **Still run Step A** — first read `.azure/project-plan.md`; autopilot never skips approved-plan read.
 2. **No approval gate** — upstream already produced + approved plan; scaffold immediately. This agent has no plan preview or approval step in any mode.
-3. **Still run Step C** — after scaffolding, write `.azure/integration-plan.md` + hand off unattended. **Skip frontend preview approval gate** (`open_frontend_preview_view`); autopilot auto-approves UI, so hand off directly. Keep integrate agent in autopilot by calling `start_project_integrate` with marker:
+3. **Still run Step C** — after scaffolding, write `.azure/integration-plan.md` + hand off unattended without opening the optional preview. Keep the integrate agent in autopilot by calling `start_project_integrate` with the marker:
 
 ```json
 { "prompt": "[AUTOPILOT MODE] The project has been scaffolded. Read `.azure/integration-plan.md`, then create the SQL/PostgreSQL migrations (no seed data), smoke-test the backend, wire the frontend to live data, and verify the app end-to-end." }
 ```
 
-All scaffold quality work (frontend preview verification, backend services, `.azure/.preview-temp/` cleanup at Step 11) remains. Autopilot suppresses **gates and questions**, never quality.
+All scaffold quality work (frontend build verification, backend services, `.azure/.preview-temp/` cleanup at Step 11) remains. Autopilot suppresses **gates and questions**, never quality.
 
 ### Frontend commands — working directory is mandatory
 

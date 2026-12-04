@@ -23,6 +23,7 @@ import { registerApplicationResourceResolver } from './api/compatibility/registe
 import { registerWorkspaceResourceProvider } from './api/compatibility/registerWorkspaceResourceProvider';
 import { createAzureResourcesHostApi } from './api/createAzureResourcesHostApi';
 import { createWrappedAzureResourcesExtensionApi } from './api/createWrappedAzureResourcesExtensionApi';
+import { startProjectIntegrateTool } from './chat/tools/copilotOnRails/startProjectIntegrateTool';
 import { registerMcpTools } from './chat/tools/registerMcpTools';
 import { createCloudConsole } from './cloudConsole/cloudConsole';
 import { registerActivity } from './commands/activities/registerActivity';
@@ -52,6 +53,7 @@ import { registerAzureTree } from './tree/azure/registerAzureTree';
 import { registerFocusTree } from './tree/azure/registerFocusTree';
 import { AzureProjectProgressTreeDataProvider } from './tree/project/AzureProjectProgressTreeDataProvider';
 import { ProjectPlanFilesWatcher } from './tree/project/projectPlanFiles';
+import { projectSubmissionState } from './tree/project/projectSubmissionState';
 import { registerProjectSubmissionStateWatcher } from './tree/project/registerProjectSubmissionStateWatcher';
 import { TenantDefaultBranchDataProvider } from './tree/tenants/TenantDefaultBranchDataProvider';
 import { TenantResourceBranchDataProviderManager } from './tree/tenants/TenantResourceBranchDataProviderManager';
@@ -69,7 +71,9 @@ import { registerDeployInventoryWatcher } from './webviews/copilotOnRails/extens
 import { registerDeployProgressWatcher } from './webviews/copilotOnRails/extension/deployProgressWatcher';
 import { registerDeployResultAutoOpen } from './webviews/copilotOnRails/extension/openDeployResultView';
 import { registerDeploymentPlanAutoOpen } from './webviews/copilotOnRails/extension/openDeploymentPlanView';
+import { closeLoadingView } from './webviews/copilotOnRails/extension/openLoadingView';
 import { registerRequirementsAutoOpen } from './webviews/copilotOnRails/extension/openRequirementsView';
+import { clearSession, isSessionActiveInWindow, markSessionActiveInWindow } from './webviews/copilotOnRails/extension/projectSession';
 import { registerResumeAffordances } from './webviews/copilotOnRails/extension/resumeAffordances';
 import { resumePendingCreateWithCopilot } from './webviews/copilotOnRails/extension/resumePendingCreateWithCopilot';
 import { registerViewHostDisposal } from './webviews/copilotOnRails/extension/utils/singletonViewHost';
@@ -328,6 +332,18 @@ export async function activate(context: vscode.ExtensionContext, perfStats: { lo
                     getFocusViewTreeDataProvider: () => ext.focusViewTreeDataProvider,
                 },
                 testing: {
+                    workspaceState: ext.context.workspaceState,
+                    copilotSession: {
+                        isActive: isSessionActiveInWindow,
+                        markActive: markSessionActiveInWindow,
+                        clear: clearSession,
+                    },
+                    copilotIntegration: {
+                        start: async (input) => await startProjectIntegrateTool.execute(input),
+                        closeProgress: closeLoadingView,
+                        getPendingStage: () => projectSubmissionState.isPending ? projectSubmissionState.pendingStage : undefined,
+                        restorePendingStage: (stage) => stage === undefined ? projectSubmissionState.reset() : projectSubmissionState.setPending(stage),
+                    },
                     setOverrideAzureServiceFactory: (factory) => {
                         ext.testing.overrideAzureServiceFactory = factory;
                     },

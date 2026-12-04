@@ -6,6 +6,7 @@
 import { AzureSubscriptionProvider } from "@microsoft/vscode-azext-azureauth";
 import type { AzExtLocation } from "@microsoft/vscode-azext-azureutils";
 import { AzExtTreeDataProvider, IActionContext, IAzExtLogOutputChannel, ISubscriptionActionContext } from "@microsoft/vscode-azext-utils";
+import type { Memento } from "vscode";
 import { GroupingKind } from "./extensionVariables";
 import { AzureResourcesApiInternal } from "./hostapi.v2.internal";
 import { AzureResourcesServiceFactory } from "./services/AzureResourcesService";
@@ -71,6 +72,24 @@ export interface TestApi {
      * Testing utilities for mocking Azure services
      */
     testing: {
+        /** The running extension's workspace memento, for restoring test state. */
+        workspaceState: Memento;
+
+        /** Session activity controls for tests that exercise the registered CoR commands. */
+        copilotSession: {
+            isActive(): boolean;
+            markActive(): void;
+            clear(): Promise<void>;
+        };
+
+        /** Exercise the running extension's integrate tool and clean up its progress view. */
+        copilotIntegration: {
+            start(input: { prompt?: string }): Promise<unknown>;
+            closeProgress(): void;
+            getPendingStage(): 0 | 1 | 2 | undefined;
+            restorePendingStage(stage: 0 | 1 | 2 | undefined): void;
+        };
+
         /**
          * Override the Azure service factory for testing
          */

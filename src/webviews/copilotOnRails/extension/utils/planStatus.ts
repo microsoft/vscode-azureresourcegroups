@@ -57,7 +57,7 @@ export async function writeProjectPlanStatusAtUri(uri: vscode.Uri, newStatus: st
  * Overwrites the value of the `**Status**:` metadata row of the plan file matched
  * by `glob`, preserving the label. Used to make plan-state transitions that must
  * be immediate and reliable from extension code (e.g. flipping to `Integrating`
- * when the user approves the UI) rather than leaving them to a chat agent.
+ * after the integrate agent launches) rather than leaving them to a chat agent.
  * Returns `true` if the file was updated.
  */
 export async function writeProjectPlanStatus(glob: string, newStatus: string): Promise<boolean> {

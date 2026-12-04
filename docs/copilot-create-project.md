@@ -23,7 +23,7 @@ the work as it happens.
   - [Stage 1 — Describe your project](#stage-1--describe-your-project)
   - [Stage 2 — Review requirements](#stage-2--review-requirements)
   - [Stage 3 — Review & approve the plan](#stage-3--review--approve-the-plan)
-  - [Stage 4 — Scaffold & approve the UI](#stage-4--scaffold--approve-the-ui)
+  - [Stage 4 — Scaffold & optional preview](#stage-4--scaffold--optional-preview)
   - [Stage 5 — Integration](#stage-5--integration)
   - [Stage 6 — Local development (debug)](#stage-6--local-development-debug)
   - [Stage 7 — Deploy to Azure](#stage-7--deploy-to-azure)
@@ -82,9 +82,10 @@ flowchart TD
     Plan -->|"start_project_scaffold"| Scaffold
 
     subgraph Scaffold["2 · azure-project-scaffold"]
-        Gen["Generate frontend/backend/db"] --> Preview["Frontend preview + Approve UI"]
+        Gen["Generate frontend/backend/db"] --> Handoff["Write integration plan"]
     end
 
+    Gen -.-> Preview["Optional frontend preview"]
     Scaffold -->|"start_project_integrate"| Integrate
 
     subgraph Integrate["3 · azure-project-integrate"]
@@ -251,34 +252,32 @@ Legacy projects may also show an existing UI Preview card:
 Approving flips the plan to `**Status**: Approved` and hands off to **`azure-project-scaffold`** via the
 `start_project_scaffold` tool.
 
-## Stage 4 — Scaffold & approve the UI
+## Stage 4 — Scaffold & optional preview
 
 The scaffold agent reads the approved plan and generates the frontend, backend, database, and API routes.
-When it finishes, for apps **with a frontend** it writes `.azure/integration-plan.md` and opens the
-**Frontend preview** view: it starts your app's dev server and renders the running app (with mock data) inside
-an iframe, topped by an **Approve UI** header and a feedback box.
+When it finishes, it writes `.azure/integration-plan.md` and hands off directly to integration, whether or not
+the app has a frontend. Integration does not wait for a UI approval.
+
+To inspect an app with a frontend, run **Azure: Open Frontend Preview** from the Command Palette. The optional
+view starts the frontend dev server and renders the running app in an iframe. If the frontend folder cannot
+be discovered, select it within the current workspace when prompted. The view shows the app's current data
+source: mock data before integration, or live data after integration when the backend is running. You can
+send optional UI feedback to Copilot from the view; changes hot-reload in the preview.
 
 The preview supports HTTP and HTTPS web addresses, including remote port-forwarded addresses. If the
 dev server provides an unsupported address or one containing a username or password, the preview shows
 an error instead of loading the app.
 
-- Click **Approve UI** to continue — this calls `copilotOnRails.startProjectIntegrate` and hands off to
-  integration.
-- Or type UI change requests in the feedback box to re‑open the scaffold agent; the dev server hot‑reloads as
-  edits land.
+> 📷 *Screenshot needs refresh: the frontend preview no longer has an Approve UI button or a mock-data badge.*
 
 <p align="center">
-  <img src="images/copilot-create-project/06-frontend-preview-approve-ui.png" alt="Frontend preview with Approve UI" />
+  <img src="images/copilot-create-project/06-frontend-preview-approve-ui.png" alt="Optional frontend preview" />
 </p>
 
 > [!IMPORTANT]
-> The Frontend preview **owns the single dev server** on the preview port. Don't start your own
-> `npm run dev` while the preview is open — a second server contends for the port and can leave the preview
-> stuck on *"Starting…"* even though the app loads fine in a normal browser. If it's stuck, stop any
-> manually‑started dev servers, free the port, and reopen the preview.
-
-For apps **with no frontend**, the preview gate is skipped and the scaffold agent hands off to integration
-directly via `start_project_integrate`.
+> The Frontend preview starts and owns its dev server. Another server on the same port can leave the preview
+> stuck on *"Starting…"* even though the app loads in a normal browser. Reuse an existing server where
+> practical or choose a free port for additional servers. Integration never waits for the preview.
 
 Python Functions scaffolds use the v2 programming model, explicit Blueprint registration in a service-root
 `function_app.py`, and production `requirements.txt`. Python application packages stay inside that service;
@@ -440,7 +439,8 @@ The flow preserves project-folder handoffs and remembers where you left off thro
 - **A resume notification.** When you open a workspace that has an in‑progress Copilot project, the extension
   proactively shows a notification — *"You have an in‑progress Copilot project (&lt;phase&gt;). Would you like to
   resume?"* — with **Resume** / **Not now** (Source: **Azure Resources**). **Resume** picks the flow back up at
-  the recorded phase.
+  the recorded phase. If scaffolding finished but integration has not started, it starts integration directly,
+  including for projects previously paused at the frontend preview.
 - **The launch command.** Re‑running **Create New Project With Copilot** in a workspace with prior progress
   detects it and offers to continue instead of starting over:
   - **Fully scaffolded project detected** → *"How would you like to proceed?"* → **Local Development** or **Deploy**.
@@ -475,7 +475,8 @@ on to its next surface.
 Autopilot runs the whole pipeline **unattended** — no approval gates, no Next Steps prompts. It activates when
 the invoking chat query begins with the marker `[AUTOPILOT MODE]`, **or** when `.azure/project-plan.md`
 includes an `**Execution Mode**: auto` metadata row. In autopilot, agents hand off directly (e.g. scaffold →
-`start_project_integrate` → `start_local_development`) and skip the Frontend preview and Next Steps views.
+`start_project_integrate` → `start_local_development`) and do not automatically open the Frontend preview or
+Next Steps views. The frontend preview remains available on demand.
 Project-folder selection still happens before autopilot starts; a non-empty workspace requires choosing a
 new subfolder or an empty folder so unattended generation cannot write over existing content.
 
@@ -488,7 +489,7 @@ new subfolder or an empty folder so unattended generation cannot write over exis
 | **Create with Copilot** prompt | `copilotOnRails.createProjectWithCopilot` | — (view controller) | Enter the project description + model, press **Plan**. |
 | **Requirements** view | `copilotOnRails.openRequirementsView` | `open_requirements_view` | Answer per‑service + shared questions; **Submit**. |
 | **Plan preview** view | `copilotOnRails.openScaffoldPlanView` | `open_plan_view` | Review the technical plan and design colors; request changes or **Approve**. Legacy projects can show existing UI previews. |
-| **Frontend preview** (Approve UI) | `copilotOnRails.openFrontendPreviewView` | `open_frontend_preview_view` | See the running app (mock data); **Approve UI**. |
+| **Frontend preview** | `copilotOnRails.openFrontendPreviewView` | `open_frontend_preview_view` | Optionally inspect the running app and send UI feedback; integration does not wait for it. |
 | **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (local dev / deploy). |
 | **Debug plan** view | `copilotOnRails.openDebugPlanView` | `open_local_plan_view` | Review the local debug configuration; approve. |
 | **Debug Next Steps** view | `copilotOnRails.openDebugNextStepsView` | `open_local_next_steps_view` | Post‑debug "What's next?" (deploy / run tests). |
@@ -500,9 +501,8 @@ new subfolder or an empty folder so unattended generation cannot write over exis
 Every CoR webview also has a persistent **Feedback** button in the lower-right corner. It opens the
 Microsoft Forms product-feedback modal without leaving the current stage.
 
-> The `openScaffoldPlanView`, `openFrontendPreviewView`, `openScaffoldNextStepsView`, `openDebugPlanView`,
-> `openDebugNextStepsView`, `openDeploymentPlanView`, and `openDeployResultView` commands are also available from the Command
-> Palette, primarily for support/debugging (they open the view for the current workspace's artifacts).
+> **Azure: Open Frontend Preview** is available from the Command Palette in trusted workspaces. It opens the
+> preview for the current workspace's frontend.
 
 ---
 
@@ -518,7 +518,7 @@ calls from later turns in the same chat are ignored.
 | # | Agent | Reads | Writes | Hands off with |
 | --- | --- | --- | --- | --- |
 | 1 | `azure-project-plan` | your prompt | `.azure/requirements.json`, `.azure/project-plan.md` | `start_project_scaffold` |
-| 2 | `azure-project-scaffold` | `.azure/project-plan.md` | project source, `.azure/integration-plan.md` | `start_project_integrate` (or Approve UI) |
+| 2 | `azure-project-scaffold` | `.azure/project-plan.md` | project source, `.azure/integration-plan.md` | `start_project_integrate` |
 | 3 | `azure-project-integrate` | `.azure/integration-plan.md` | migrations, live‑wired frontend | `start_local_development` |
 | 4 | `azure-debug-plan` | project source | `.azure/vscode-debug-plan.md` | `start_azure_debug_generate` |
 | 5 | `azure-debug-generate` | `.azure/vscode-debug-plan.md` | `docker-compose`, `.vscode/launch.json` + `tasks.json`, API tests | `start_deployment` |
@@ -543,7 +543,7 @@ The extension exposes these tools to Copilot through the `vscode-azureresourcegr
 | `report_agent_launch` | Records the agent name exposed by the chat runtime in the standard diagnostic event and telemetry for the tool call. It accepts any string and uses `unknown` when the runtime exposes no value. Every CoR agent calls it once at the start of a chat session. Duplicate calls for the same agent and chat session are ignored. If the initial call fails, the agent searches for and activates the tool before retrying. A successful call proves that the chat session could reach the CoR MCP server. |
 | `open_requirements_view` | Opens the Requirements view. |
 | `open_plan_view` | Opens the Plan preview view. |
-| `open_frontend_preview_view` | Starts the frontend dev server and opens the Approve‑UI preview. |
+| `open_frontend_preview_view` | Starts the frontend dev server and opens the optional preview. |
 | `open_scaffold_next_steps_view` | Opens the post‑integration Next Steps view. |
 | `open_local_plan_view` | Opens the Debug plan view. |
 | `open_local_next_steps_view` | Opens the post‑debug Next Steps view. |
@@ -682,7 +682,7 @@ before submitting.
 | The new project window opens in Restricted Mode and the Azure Project view is unavailable. | Workspace Trust must be granted explicitly; extensions cannot trust a folder on your behalf. | Select **Trust** from the Restricted Mode banner or Workspace Trust editor. The pending create flow resumes automatically after the extension activates. |
 | An agent says it needs its instruction files, or behaves oddly / follows outdated steps. | `.github/agents/` is missing or stale. | Accept the download prompt, or run **Download Azure Agent Instructions**. The version stamp auto‑refreshes stale copies. |
 | Chat opens with the wrong agent or generic Agent mode. | VS Code did not honor the requested custom mode, the custom instructions were not loaded, or the MCP tool was unavailable. | Inspect `diagnosticEvents` for a successful `report_agent_launch` event. Its `agentName` property identifies the agent that reported. If the event is missing, the startup report never reached the CoR MCP server. |
-| Frontend preview stuck on *"Starting…"*; **Approve UI** never enables (but the app loads in a normal browser). | A second dev server is contending for the preview port. | Stop **all** manually‑started dev servers, free the port, ensure the frontend's `vite.config` is the clean minimal version, then reopen the preview and let it own the server. Don't verify by starting your own server. |
+| Frontend preview is stuck on *"Starting…"* or is blank (but the app loads in a normal browser). | The dev server is contending for a port or does not allow the webview origin. | Stop competing dev servers, check the frontend's preview-compatible dev-server configuration, and reopen the preview. Integration can continue without it. |
 | Plan preview shows *"couldn't render this plan — didn't match the expected layout."* | `.azure/project-plan.md` diverged from the required numbered skeleton. | The plan agent must rewrite the plan to the exact template (numbered `## N.` headings, `**Status**` / `**Created**` / `**Mode**` rows, a `## 6. Design System & UI` section with a `**Component Library**:` row). |
 | The flow doesn't advance after an approval. | An agent didn't successfully call its hand‑off MCP tool. | Check the diagnostics event log for a missing `start_*` event; re‑trigger the stage. Agents must load a tool via `tool_search` → `activate_tools` if it isn't directly listed. |
 | **Report Issue** / **Inspect Diagnostics** say "No … diagnostics … recorded." | The flow never ran in this workspace, or state was reset. | Expected. Reproduce the issue in this workspace first so events are recorded. |
@@ -778,7 +778,7 @@ Collect before escalating a bug:
 | Download Azure Agent Instructions | `copilotOnRails.downloadAgentInstructions` |
 | Open Project Requirements View | `copilotOnRails.openRequirementsView` |
 | Open Scaffold Plan View | `copilotOnRails.openScaffoldPlanView` |
-| Open Frontend Preview View | `copilotOnRails.openFrontendPreviewView` |
+| Open Frontend Preview | `copilotOnRails.openFrontendPreviewView` |
 | Open Scaffold Next Steps View | `copilotOnRails.openScaffoldNextStepsView` |
 | Open Debug Plan View | `copilotOnRails.openDebugPlanView` |
 | Open Debug Next Steps View | `copilotOnRails.openDebugNextStepsView` |
