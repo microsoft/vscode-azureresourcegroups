@@ -73,7 +73,7 @@ When requested, `open_frontend_preview_view` **starts the frontend dev server** 
 | Create shared components | Reusable UI components (layout, nav, forms, cards) |
 | Error handling in hooks | Every async hook catches errors and handles loading/error |
 | Destructive action confirmations | Delete and irreversible actions require user confirmation |
-| Auth context auto-login | When `API Login` is `Yes`, AuthProvider/context MUST auto-login on mount without token so preview opens authenticated main content |
+| Auth context auto-login | When `API Login` is `Yes`, AuthProvider/context MUST auto-login on mount without token so the dev app opens authenticated main content |
 | Account creation | When `API Login` is `Yes`, login page MUST show visible **Create account** button routing to dedicated create-account page. Page calls `api.createAccount(...)` through seam and shows validation, duplicate-account, loading, success states. Required though local auto-login initially shows main content. |
 | Use correct file extensions | `.tsx` for JSX, `.ts` for pure TypeScript |
 
@@ -118,7 +118,7 @@ Before backend wiring, frontend MUST meet these standards. Read full per-library
 
 - No `any` types (use local type definitions in `services/web/src/types/`)
 - Hooks catch errors; handle loading/error states
-- Destructive actions (delete, etc.) require `window.confirm()` before executing
+- Destructive actions (delete, etc.) confirm through the library's dialog (named action such as `Delete project`, consequence stated, focus returned on cancel) — never `window.confirm()`
 - `.tsx` for files containing JSX, `.ts` for pure TypeScript
 - Handle all 4 data states: loading, error, empty, data (quality-bar State Coverage primitives—`<Skeleton>` / `<MessageBar intent="error">` / empty illustration + CTA / real data); expose all live via **Mock State Switcher** (dev-only `?previewState=` override; see standard)
 - **Auto-authenticated preview**: When `API Login` is `Yes`, local auth MUST auto-login on first load so user immediately sees main content, not login

@@ -153,19 +153,34 @@ useEffect(() => {
 
 Any permanent deletion or irreversible modification MUST require pre-execution confirmation.
 
-```typescript
+```tsx
 // ❌ BAD — one mis-click deletes a photo permanently
 <button onClick={() => onDelete(photo.id)}>Delete</button>
 
-// ✅ GOOD — confirmation required
-<button onClick={() => {
-  if (window.confirm('Delete this photo? This cannot be undone.')) {
-    onDelete(photo.id);
-  }
-}}>Delete</button>
+// ❌ BAD — native browser prompt: unstyled, blocks the thread, and can't name the action
+if (window.confirm('Delete this photo?')) onDelete(photo.id);
+
+// ✅ GOOD — library confirmation dialog (Fluent shown; use the Section 6 library's dialog)
+<Dialog modalType="alert">
+  <DialogTrigger disableButtonEnhancement>
+    <Button icon={<DeleteRegular />}>Delete</Button>
+  </DialogTrigger>
+  <DialogSurface>
+    <DialogBody>
+      <DialogTitle>Delete “{photo.title}”?</DialogTitle>
+      <DialogContent>This permanently removes the photo and its comments.</DialogContent>
+      <DialogActions>
+        <DialogTrigger disableButtonEnhancement><Button appearance="secondary">Cancel</Button></DialogTrigger>
+        <Button appearance="primary" disabled={deleting} onClick={() => onDelete(photo.id)}>
+          {deleting ? 'Deleting…' : 'Delete photo'}
+        </Button>
+      </DialogActions>
+    </DialogBody>
+  </DialogSurface>
+</Dialog>
 ```
 
-For better UX, prefer custom confirmation dialog over `window.confirm`.
+Name the confirm action (`Delete photo`, not `OK`), state the consequence, show a pending state, and let the library return focus to the trigger on cancel. Never use `window.confirm`.
 
 ---
 
