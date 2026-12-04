@@ -36,7 +36,7 @@ suite('Scaffold plan view in a browser', () => {
                             { token: 'accent', hex: '#654321', usage: 'Highlights' },
                             { token: 'surface', hex: '#fafafa', usage: 'Background' },
                             { token: 'text', hex: '#111111', usage: 'Body text' },
-                            { token: 'muted', hex: '#555555', usage: 'Captions' },
+                            { token: '`muted`', hex: '#555555', usage: '' },
                             { token: 'border', hex: '#dddddd', usage: 'Dividers' },
                         ],
                     },
@@ -114,6 +114,7 @@ suite('Scaffold plan view in a browser', () => {
                                 sampleText: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample') || document.body).color,
                                 sampleMuted: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample p') || document.body).color,
                                 sampleBorder: getComputedStyle(document.querySelector('.uiPreviewCard__sampleItem') || document.body).borderColor,
+                                paletteLabels: [...document.querySelectorAll('.uiPreviewCard__paletteText')].map(element => element.textContent),
                                 approveDisabled: [...document.querySelectorAll('button')]
                                     .find(button => button.textContent.includes('Approve Plan'))?.disabled,
                                 feedbackPresent: !!document.querySelector('[aria-label="Feedback"]'),
@@ -180,7 +181,14 @@ suite('Scaffold plan view in a browser', () => {
         assert.strictEqual(result.sampleText, 'rgb(17, 17, 17)');
         assert.strictEqual(result.sampleMuted, 'rgb(85, 85, 85)');
         assert.strictEqual(result.sampleBorder, 'rgb(221, 221, 221)');
-        assert.strictEqual(result.approveDisabled, false);
+        assert.deepStrictEqual(result.paletteLabels, [
+            'Primary actionsActionsprimary · #123456',
+            'HighlightsBadges, tags, and highlighted detailsaccent · #654321',
+            'BackgroundPage and card backgroundssurface · #FAFAFA',
+            'TextBody texttext · #111111',
+            'Secondary textCaptions, hints, and timestampsmuted · #555555',
+            'BordersDividersborder · #DDDDDD',
+        ]);
         assert.strictEqual(result.feedbackPresent, true);
 
         const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });

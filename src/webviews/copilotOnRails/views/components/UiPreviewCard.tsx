@@ -187,7 +187,10 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                         {palette.map((entry) => {
                             const currentHex = entry.hex;
                             const inputId = `palette-${entry.token.replace(/[^a-z0-9]+/gi, '-')}`;
-                            const label = friendlyToken(entry.token);
+                            const token = plainToken(entry.token);
+                            const role = describeColorRole(token);
+                            const planUsage = entry.usage?.trim();
+                            const usage = planUsage && planUsage.toLowerCase() !== role.label.toLowerCase() ? planUsage : role.usage;
                             return (
                                 <li key={entry.token} className='uiPreviewCard__paletteItem'>
                                     <input
@@ -197,11 +200,12 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                                         value={normalizeHex(currentHex)}
                                         disabled={disabled}
                                         onChange={(e) => handleColorPick(entry, e.target.value)}
-                                        aria-label={entry.usage ? `Color for ${label} — ${entry.usage}` : `Color for ${label}`}
+                                        aria-label={usage ? `Color for ${role.label} — ${usage}` : `Color for ${role.label}`}
                                     />
-                                    <label htmlFor={inputId} className='uiPreviewCard__paletteText' title={entry.usage || undefined}>
-                                        <span className='uiPreviewCard__paletteName'>{label}</span>
-                                        <span className='uiPreviewCard__paletteHex'>{normalizeHex(currentHex).toUpperCase()}</span>
+                                    <label htmlFor={inputId} className='uiPreviewCard__paletteText' title={usage || undefined}>
+                                        <span className='uiPreviewCard__paletteName'>{role.label}</span>
+                                        {usage && <span className='uiPreviewCard__paletteUsage'>{usage}</span>}
+                                        <span className='uiPreviewCard__paletteHex'>{token} · {normalizeHex(currentHex).toUpperCase()}</span>
                                     </label>
                                 </li>
                             );
@@ -296,9 +300,33 @@ function normalizeHex(hex: string): string {
     return /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : '#000000';
 }
 
+/** Strip markdown code ticks that planners commonly wrap palette tokens in. */
+function plainToken(token: string): string {
+    return token.replace(/`/g, '').trim();
+}
+
+const colorRoles: Record<string, { label: string; usage: string }> = {
+    '--color-primary': { label: 'Primary actions', usage: 'Main buttons, links, and active items' },
+    '--color-on-primary': { label: 'Text on primary actions', usage: 'Text and icons on primary buttons' },
+    '--color-accent': { label: 'Highlights', usage: 'Badges, tags, and highlighted details' },
+    '--color-on-accent': { label: 'Text on highlights', usage: 'Text and icons on badges' },
+    '--color-surface': { label: 'Background', usage: 'Page and card backgrounds' },
+    '--color-text': { label: 'Text', usage: 'Headings and body text' },
+    '--color-muted': { label: 'Secondary text', usage: 'Captions, hints, and timestamps' },
+    '--color-border': { label: 'Borders', usage: 'Dividers, outlines, and card edges' },
+    '--color-success': { label: 'Success', usage: 'Success messages and states' },
+    '--color-warning': { label: 'Warning', usage: 'Warning messages and states' },
+    '--color-danger': { label: 'Error', usage: 'Errors and destructive actions' },
+};
+
+/** Describe where a palette color is used, in plain language rather than design-token jargon. */
+function describeColorRole(token: string): { label: string; usage?: string } {
+    return colorRoles[cssVarForToken(token)] ?? { label: friendlyToken(token) };
+}
+
 /**
  * Turn a raw palette token (`onPrimary`, `on-primary`, `surface`) into a
- * human-readable label for the rare case a palette entry has no `usage` text.
+ * human-readable label for tokens without a known role.
  */
 function friendlyToken(token: string): string {
     const spaced = token
