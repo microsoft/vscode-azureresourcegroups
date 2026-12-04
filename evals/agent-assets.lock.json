@@ -1,14 +1,14 @@
 {
-    "agentAssetsHash": "9062dac7d6a9db53f4a9cd6bc35b24d7ce37ead9d6b798fe26cd2a869d3a4d4c",
+    "agentAssetsHash": "9707e0a28ac896461159d4865f8a80e65e0a81c588721ba4a16195b8cac50cb2",
     "scope": "azure-builder-deploy.agent.md, azure-builder-deploy/**, azure-debug-generate.agent.md, azure-debug-generate/**, azure-debug-plan.agent.md, azure-debug-plan/**, azure-deploy.agent.md, azure-deploy/**, azure-project-integrate.agent.md, azure-project-integrate/**, azure-project-plan.agent.md, azure-project-plan/**, azure-project-scaffold.agent.md, azure-project-scaffold/**, shared-references/**",
-    "updatedAt": "2026-12-03T22:22:23.841Z",
+    "updatedAt": "2026-12-04T01:16:44.363Z",
     "files": {
         "azure-builder-deploy.agent.md": "a1950bf5ac7afa700d96f4e720d88a8f27d0df0687c5e19193a4a147f8f570e9",
         "azure-builder-deploy/.metadata.json": "f3e6347af9a3a2d730210ba8941359bafc9626136f4066dc7c8bb51cc659fdb1",
         "azure-builder-deploy/instructions.md": "e245aa7f22ff19dfcef2b59cce58da86198d969815a3ebf0e52870cefc751d41",
         "azure-builder-deploy/references/builder-yaml-authoring.md": "fb7a75664956581fa3a2083d7c7a94db5e0c81c2a19dac98a93f7c9bd1418516",
-        "azure-builder-deploy/references/cli-deploy-and-result.md": "7c738fa3df2b8939089fdff72e5a609d6416db30a9710f3874942ec8d6dcd082",
-        "azure-builder-deploy/references/eligibility-and-scenarios.md": "ec4e23422e57a11c8daaefceec99c6f0331982f6fe8d13181222fdef77b049c9",
+        "azure-builder-deploy/references/cli-deploy-and-result.md": "49a60334815f28eea6028e24417a05a7e8384cb58c268ba76978dde4223ac28d",
+        "azure-builder-deploy/references/eligibility-and-scenarios.md": "989188731e0d4e3ed5b6318f96831270a83be1806972c11cce711d3734d5f353",
         "azure-debug-generate.agent.md": "8ea6cc53a61aa19a0636f98f66750525c370f5e6114ac9af245afe71605029ce",
         "azure-debug-generate/.metadata.json": "c0ccce18678415f23db0073d48cc646f2de446e7821c99c3130553548d958e0c",
         "azure-debug-generate/instructions.md": "f4eab957e3f095e70ee230c74ef99921bc755d99adcd86b254d779d99a0d19d4",

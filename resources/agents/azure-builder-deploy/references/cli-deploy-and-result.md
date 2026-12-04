@@ -29,7 +29,7 @@ Run read-only checks and report every missing prerequisite at once:
 | Node.js 22 or later | `node --version` | Tell the user to install Node.js 22+. |
 | Builder CLI | `builder --version` | Tell the user to install it from the [Builder CLI quickstart](https://builder.appservice.azure.com/docs/quickstarts/builder-cli/) and rerun. **Never install it yourself.** |
 | Flags for this release | `builder app create --help`, `builder app deploy --help` | Use only the flags listed. |
-| .NET 10 runtime (manifest validation only) | `dotnet --list-runtimes` | Look for `Microsoft.NETCore.App 10.x`; a newer major alone doesn't satisfy the analyzer. If missing, skip local validation and say so. Deploy still works without it. |
+| .NET 10 runtime (manifest validation only) | `dotnet --list-runtimes` | Look for `Microsoft.NETCore.App 10.x`. If only a newer major is installed, run validation with the environment variable `DOTNET_ROLL_FORWARD=Major` for that one command. If no .NET 10 or newer runtime exists, skip local validation and say so. Deploy still works without it. |
 
 When .NET 10 is available, run `builder manifest validate . --json`. The argument is the repository directory that contains `builder.yaml`, not the manifest file. Validation changes no files and runs no build. Fix only `builder.yaml` errors, show the diff, and validate again. If the errors require restructuring application code, fall back.
 
@@ -39,8 +39,9 @@ Before **each** Azure-changing command, show exactly what will run and wait for 
 
 Before the first gate, collect:
 
-- **Sign-in:** `builder account show --json`. If not signed in, ask the user to run `builder login` (add `--tenant <id>` only if they choose a tenant). Browser sign-in is interactive; don't try to script it.
+- **Sign-in:** `builder account show --json`. If not signed in, ask the user to run `builder login`. Browser sign-in is interactive; don't try to script it.
 - **Subscription:** ask the user, or offer the subscription from `.azure/project-plan.md` when present. Never guess.
+- **Tenant:** look up the subscription's tenant (for example `az account show --subscription "<sub>" --query tenantId`). If it differs from the `tenantId` in `builder account show`, Builder commands fail with "Run `builder login --tenant <id>`". Ask the user to run `builder login --tenant <id>`, then pass `--tenant <id>` to every `builder app` command for this app.
 - **Resource group:** prefer an existing resource group the user names. Builder doesn't create resource groups. If the user wants a new one, `az group create --subscription "<sub>" --name "<rg>" --location westus2` is the only `az` write allowed, and it needs its own approval. Always pass `--subscription`: the Azure CLI default subscription can differ from the one chosen for Builder.
 - **App name:** lowercase letters, digits, and hyphens; starts with a letter or digit; at most 63 characters. Derive it from the project name; never from `corProjectId`.
 
