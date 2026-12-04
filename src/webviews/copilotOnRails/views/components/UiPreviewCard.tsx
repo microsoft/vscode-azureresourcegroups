@@ -16,10 +16,8 @@ interface UiPreviewCardProps {
     /** When true, disables interactive controls (e.g. color pickers) while the plan is being revised. */
     disabled?: boolean;
     /**
-     * HTML/CSS pages emitted by the planner agent into `.azure/.preview-temp/`
-     * and pushed in by the controller. Each entry is either `pending` (no HTML
-     * yet — show a "Generating preview…" panel) or `ready` (prepare and sanitize
-     * the HTML/CSS before rendering it via `srcDoc`).
+     * Optional legacy HTML/CSS pages from `.azure/.preview-temp/`. Each entry is
+     * either `pending` or `ready` (sanitized before rendering via `srcDoc`).
      */
     previewPages: PreviewPage[];
     previewStatus?: PreviewStatus;
@@ -38,11 +36,8 @@ interface UiPreviewCardProps {
 }
 
 /**
- * Read-only view of Section 6 (Design System & UI). The preview itself is a
- * sandboxed iframe loaded with planner-generated HTML/CSS; below it a per-color
- * hex selector lets the user recolor the design. Each pick is applied to the
- * iframe instantly by injecting CSS-variable overrides into the rendered HTML,
- * and bubbled up so the parent persists the new hex into the plan's palette.
+ * Design colors from Section 6, with a sandboxed iframe for legacy previews.
+ * Color picks are persisted to the plan and applied to any preview instantly.
  */
 export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, onPaletteChange, onEditPage }: UiPreviewCardProps): JSX.Element | null => {
     const palette = useMemo(() => extractPalette(section), [section]);
@@ -53,9 +48,6 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     // iframe HTML on every render so a hex pick recolors the preview instantly.
     const [overrides, setOverrides] = useState<Record<string, string>>({});
 
-    // The card shows two things: the iframe preview and a color picker.
-    // Render whenever either has content — if there's truly nothing to show,
-    // fall back to letting `SectionCard` handle Section 6 instead.
     const hasPages = previewPages.length > 0;
 
     const activePage: PreviewPage | undefined = hasPages
@@ -113,7 +105,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     return (
         <div className='sectionCard uiPreviewCard'>
             <div className='uiPreviewCard__header'>
-                <h2>UI Preview</h2>
+                <h2>{hasPages ? 'UI Preview' : 'Design System & UI'}</h2>
             </div>
             {styleDirection && <p className='uiPreviewCard__styleDirection'>{styleDirection}</p>}
 
@@ -155,28 +147,28 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                 </div>
             )}
 
-            <div className='uiPreviewCard__frame'>
-                {isLoading ? (
-                    // Show a spinner whenever the preview is being generated (first
-                    // load or regeneration) in place of the iframe.
-                    <div className='uiPreviewCard__loading' role='status' aria-live='polite'>
-                        <Spinner size='medium' label='Generating preview…' />
-                    </div>
-                ) : (
-                    <iframe
-                        className='uiPreviewCard__iframe'
-                        title={`UI preview for ${activePage.title}`}
-                        srcDoc={displayedHtml}
-                        sandbox='allow-same-origin'
-                        onLoad={handlePreviewLoad}
-                    />
-                )}
-            </div>
+            {hasPages && (
+                <div className='uiPreviewCard__frame'>
+                    {isLoading ? (
+                        <div className='uiPreviewCard__loading' role='status' aria-live='polite'>
+                            <Spinner size='medium' label='Generating preview…' />
+                        </div>
+                    ) : (
+                        <iframe
+                            className='uiPreviewCard__iframe'
+                            title={`UI preview for ${activePage.title}`}
+                            srcDoc={displayedHtml}
+                            sandbox='allow-same-origin'
+                            onLoad={handlePreviewLoad}
+                        />
+                    )}
+                </div>
+            )}
 
             {palette.length > 0 && (
                 <div className='uiPreviewCard__paletteRow'>
                     <span className='uiPreviewCard__paletteLabel'>Colors</span>
-                    <p className='uiPreviewCard__paletteHint'>Pick a color to recolor the preview instantly.</p>
+                    <p className='uiPreviewCard__paletteHint'>{hasPages ? 'Pick a color to recolor the preview instantly.' : 'Pick a color to update the plan.'}</p>
                     <ul className='uiPreviewCard__paletteList'>
                         {palette.map((entry) => {
                             const cssVar = cssVarForToken(entry.token);

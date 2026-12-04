@@ -1,0 +1,227 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.md in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+import assert from 'assert';
+import { build } from 'esbuild';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
+import * as vscode from 'vscode';
+import { isJsonObject } from '../../src/webviews/copilotOnRails/shared/jsonUtils';
+import { type PreviewPage, type ScaffoldPlanData } from '../../src/webviews/copilotOnRails/views/utils/parseScaffoldPlanMarkdown';
+
+suite('Scaffold plan view in a browser', () => {
+    let testDirectory: string;
+    let panel: vscode.WebviewPanel;
+    let requestId = 0;
+
+    const plan: ScaffoldPlanData = {
+        status: 'Planning',
+        created: '2026-01-01',
+        mode: 'New Project',
+        executionMode: 'guided',
+        sections: [
+            { number: 1, title: 'Project Overview', content: [{ type: 'keyValue', key: 'Goal', value: 'Plan a task tracker' }] },
+            {
+                number: 6,
+                title: 'Design System & UI',
+                content: [
+                    { type: 'keyValue', key: 'Style Direction', value: 'A clean workspace' },
+                    { type: 'colorPalette', entries: [{ token: 'primary', hex: '#123456', usage: 'Actions' }] },
+                ],
+            },
+        ],
+    };
+    const legacyPage: PreviewPage = {
+        slug: 'dashboard',
+        title: 'Dashboard',
+        route: '/',
+        status: 'ready',
+        html: '<h1>Legacy dashboard</h1><script>alert(1)</script>',
+    };
+
+    suiteSetup(async function (this: Mocha.Context): Promise<void> {
+        this.timeout(60_000);
+        testDirectory = await mkdtemp(join(tmpdir(), 'scaffold-plan-view-'));
+        const bundlePath = join(testDirectory, 'plan-test.js');
+        await build({
+            stdin: {
+                resolveDir: resolve(__dirname, '..', '..'),
+                contents: `
+                    import React from 'react';
+                    import { createRoot } from 'react-dom/client';
+                    import { FluentProvider, webLightTheme } from '@fluentui/react-components';
+                    import { WebviewContext } from '@microsoft/vscode-azext-webview/webview';
+                    import { ScaffoldPlanView } from './src/webviews/copilotOnRails/views/ScaffoldPlanView';
+                    const host = acquireVsCodeApi();
+                    const posted = [];
+                    const vscodeApi = {
+                        postMessage(message) {
+                            if (message.command === 'ready') host.postMessage({ ready: true });
+                            else posted.push(message);
+                        },
+                        getState: () => undefined,
+                        setState: () => undefined,
+                    };
+                    createRoot(document.getElementById('root')).render(
+                        React.createElement(FluentProvider, { theme: webLightTheme },
+                            React.createElement(WebviewContext.Provider, { value: { vscodeApi } },
+                                React.createElement(ScaffoldPlanView))),
+                    );
+                    window.addEventListener('message', async event => {
+                        const message = event.data;
+                        if (message?.command !== 'probe') return;
+                        try {
+                            await new Promise(resolve => setTimeout(resolve, 100));
+                            if (message.click) {
+                                const target = document.querySelector(message.click);
+                                if (!target) throw new Error('Missing click target: ' + message.click);
+                                target.click();
+                            }
+                            if (message.value !== undefined) {
+                                const target = document.querySelector(message.selector);
+                                if (!target) throw new Error('Missing input: ' + message.selector);
+                                const prototype = target instanceof HTMLTextAreaElement
+                                    ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(target, message.value);
+                                target.dispatchEvent(new Event('input', { bubbles: true }));
+                            }
+                            await new Promise(resolve => setTimeout(resolve, message.waitMs || 100));
+                            host.postMessage({
+                                id: message.id,
+                                headings: [...document.querySelectorAll('h1, h2')].map(element => element.textContent),
+                                text: document.body.textContent,
+                                frameCount: document.querySelectorAll('.uiPreviewCard__frame').length,
+                                iframeSrcdoc: document.querySelector('.uiPreviewCard__iframe')?.getAttribute('srcdoc'),
+                                paletteCount: document.querySelectorAll('input[type=color]').length,
+                                approveDisabled: [...document.querySelectorAll('button')]
+                                    .find(button => button.textContent.includes('Approve Plan'))?.disabled,
+                                feedbackPresent: !!document.querySelector('[aria-label="Feedback"]'),
+                                feedbackOpen: !!document.querySelector('[aria-label="Plan feedback"]'),
+                                posted,
+                            });
+                        } catch (error) {
+                            host.postMessage({ id: message.id, error: String(error) });
+                        }
+                    });
+                `,
+            },
+            bundle: true,
+            platform: 'browser',
+            loader: { '.scss': 'empty' },
+            outfile: bundlePath,
+            logLevel: 'silent',
+        });
+        const folderUri = vscode.Uri.file(testDirectory);
+        panel = vscode.window.createWebviewPanel('scaffoldPlanTest', 'Scaffold plan test', vscode.ViewColumn.One, {
+            enableScripts: true,
+            localResourceRoots: [folderUri],
+            retainContextWhenHidden: true,
+        });
+        await new Promise<void>((resolveReady, reject) => {
+            const timeout = setTimeout(() => {
+                listener.dispose();
+                reject(new Error('Plan test webview did not become ready.'));
+            }, 20_000);
+            const listener = panel.webview.onDidReceiveMessage((message: unknown) => {
+                if (isJsonObject(message) && message.ready === true) {
+                    clearTimeout(timeout);
+                    listener.dispose();
+                    resolveReady();
+                }
+            });
+            const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(bundlePath));
+            panel.webview.html = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${panel.webview.cspSource}; frame-src 'self'; style-src 'unsafe-inline';"></head><body><div id="root"></div><script src="${scriptUri}"></script></body></html>`;
+        });
+    });
+
+    suiteTeardown(async () => {
+        panel?.dispose();
+        if (testDirectory) {
+            await rm(testDirectory, { recursive: true, force: true });
+        }
+    });
+
+    test('shows plan colors and approval controls without a preview folder', async () => {
+        await post({ command: 'setPlanData', data: plan });
+        await post({ command: 'setPreviewPages', pages: [] });
+        const result = await probe();
+
+        assert.ok(Array.isArray(result.headings) && result.headings.includes('Design System & UI'));
+        assert.ok(Array.isArray(result.headings) && !result.headings.includes('UI Preview'));
+        assert.ok(typeof result.text === 'string' && !result.text.includes('Generating preview'));
+        assert.strictEqual(result.frameCount, 0);
+        assert.strictEqual(result.paletteCount, 1);
+        assert.strictEqual(result.approveDisabled, false);
+        assert.strictEqual(result.feedbackPresent, true);
+
+        const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });
+        assert.ok(Array.isArray(updated.posted) && updated.posted.some(message =>
+            isJsonObject(message) && message.command === 'persistPaletteColors'
+            && Array.isArray(message.changes) && message.changes.some(change =>
+                isJsonObject(change) && change.token === 'primary' && change.hex === '#abcdef')));
+    });
+
+    test('retains legacy previews and clears stale generation status when they reappear', async () => {
+        await post({ command: 'setPreviewPages', pages: [legacyPage], previewStatus: 'generating' });
+        const generating = await probe();
+        assert.ok(typeof generating.text === 'string' && generating.text.includes('Generating preview'));
+
+        await post({ command: 'setPreviewPages', pages: [] });
+        const absent = await probe();
+        assert.strictEqual(absent.frameCount, 0);
+        assert.ok(typeof absent.text === 'string' && !absent.text.includes('Generating preview'));
+
+        await post({ command: 'setPreviewPages', pages: [legacyPage] });
+        const restored = await probe();
+        assert.ok(Array.isArray(restored.headings) && restored.headings.includes('UI Preview'));
+        assert.strictEqual(restored.frameCount, 1);
+        assert.ok(typeof restored.iframeSrcdoc === 'string' && restored.iframeSrcdoc.includes('Legacy dashboard'));
+        assert.ok(typeof restored.iframeSrcdoc === 'string' && !restored.iframeSrcdoc.includes('<script'));
+    });
+
+    test('submits feedback and approves a plan without a preview', async () => {
+        await post({ command: 'setPreviewPages', pages: [] });
+        const opened = await probe({ click: '[aria-label="Feedback"]' });
+        assert.strictEqual(opened.feedbackOpen, true);
+        await probe({ selector: 'textarea', value: 'Prefer a compact layout' });
+        const submitted = await probe({ click: '.drawerFooter button:last-child' });
+        assert.ok(Array.isArray(submitted.posted) && submitted.posted.some(message =>
+            isJsonObject(message) && message.command === 'submitPlanFeedback'
+            && typeof message.prompt === 'string' && message.prompt.includes('Prefer a compact layout')));
+
+        await post({ command: 'revisionComplete' });
+        await post({ command: 'setPlanData', data: plan });
+        const approved = await probe({ click: '.headerActions button:last-child' });
+        assert.ok(Array.isArray(approved.posted) && approved.posted.some(message =>
+            isJsonObject(message) && message.command === 'approvePlan'));
+    });
+
+    async function post(message: object): Promise<void> {
+        assert.strictEqual(await panel.webview.postMessage(message), true);
+    }
+
+    async function probe(options: { click?: string; selector?: string; value?: string; waitMs?: number } = {}): Promise<Record<string, unknown>> {
+        const id = ++requestId;
+        return new Promise((resolveResult, reject) => {
+            const timeout = setTimeout(() => {
+                listener.dispose();
+                reject(new Error(`Plan view probe timed out for request ${id}.`));
+            }, 8_000);
+            const listener = panel.webview.onDidReceiveMessage((message: unknown) => {
+                if (isJsonObject(message) && message.id === id) {
+                    clearTimeout(timeout);
+                    listener.dispose();
+                    if (typeof message.error === 'string') {
+                        reject(new Error(message.error));
+                    } else {
+                        resolveResult(message);
+                    }
+                }
+            });
+            void panel.webview.postMessage({ command: 'probe', id, ...options });
+        });
+    }
+});

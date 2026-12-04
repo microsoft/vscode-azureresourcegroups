@@ -8,7 +8,7 @@ import * as vscode from "vscode";
 import { parsePreviewManifest, type PreviewManifest } from '../../shared/previewManifest';
 import { type PreviewPage, type PreviewStatus } from "../../views/utils/parseScaffoldPlanMarkdown";
 
-/** Workspace-relative path of the per-page HTML preview folder written by the planner agent. */
+/** Workspace-relative path of a legacy per-page HTML preview folder. */
 export const PREVIEW_FOLDER_RELATIVE_PATH = path.join('.azure', '.preview-temp');
 
 export interface PreviewPagesResult {
@@ -17,7 +17,7 @@ export interface PreviewPagesResult {
 }
 
 /**
- * Read the planner-generated preview folder and return one `PreviewPage` per
+ * Read a legacy preview folder and return one `PreviewPage` per
  * entry in `manifest.json`. The **presence of a non-empty `<slug>.html` file is
  * the source of truth** for readiness — whenever that file exists and has
  * content, the page is rendered as `ready`. HTML and the shared `theme.css`

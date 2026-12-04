@@ -4,24 +4,18 @@
 
 ---
 
-## Shared design-quality principles (fidelity-agnostic — the contract BOTH phases share)
+## Shared design-quality principles
 
-> **Single design-quality contract for _both_ rendering targets:**
-> - **Planning preview** (`azure-project-plan`) — renders these principles as **raw, static HTML/CSS** in `.azure/.preview-temp/` (no framework, build step, JavaScript, or network). See raw-HTML/CSS recipes in [`html-preview.md`](.github/agents/azure-project-plan/references/html-preview.md).
-> - **Scaffold app** (`azure-project-scaffold`) — renders the *same* principles with real Section 6 **`Component Library` primitives**, using mappings below, plus production-only capabilities unavailable in static preview (real photos, motion, dark mode, webfont, library elevation).
->
-> Both targets must show the **same professional product** at two fidelities. Planning preview is a presentation-quality visual specification, **not** a throwaway wireframe. Scaffold must reproduce it faithfully and **never regress below it**.
+The approved plan's Design System & UI section is the visual contract. The scaffold app implements it with real **`Component Library` primitives**, using the mappings below.
 
-Whatever the rendering target, every page MUST satisfy these six principles:
+Every page MUST satisfy these six principles:
 
 1. **Presentation quality, not a sketch.** Use balanced spacing rhythm, real depth (multi-tier elevation, not one flat border), consistent corner radius, coherent themed palette, clear type hierarchy, and realistic populated content. Aim for stakeholder-ready designer work, never gray boxy wireframes.
-2. **Theme from the brand color.** Derive palette from Section 6 `primary` (plus `accent`/surfaces/text/muted/border). Planning preview uses `:root` CSS custom properties; scaffold uses library theme provider. Never ship library default brand color or hard-coded markup hexes.
-3. **Render layout tokens as real structure.** A `header + hero + grid + footer` layout means real regions and content, never raw placeholder `<div>`s. Raw HTML/CSS uses styled semantic elements; scaffold uses mapped library primitives below.
-4. **All four data states, at least once across the page set.** `data` (populated), `loading` (skeleton), `empty` (illustration/icon + call-to-action), `error` (inline banner + retry). Scaffold exposes them live via Mock State Switcher; planning preview depicts them statically.
-5. **Real iconography.** Use named icons with consistent stroke weight: inline `<svg>` in static preview, official library icon set in scaffold. **Never** emoji, Unicode glyphs, or `viewBox="0 0 1 1"` placeholder shapes.
-6. **Every image slot is filled.** No empty tinted boxes. Static preview uses **neutral placeholder blocks** (subtle surface + border with muted icon or initials), **not** brand-color gradients that overstate palette influence; scaffold binds real mock-data image URLs.
-
-> **Fidelity boundary—scaffold-only behavior.** Static planning preview uses **system fonts** (no remote webfont), **no JavaScript** (no working theme toggle or live state switching; states appear statically), and **neutral image placeholders** (no real photos). Scaffold adds real webfonts, motion, working dark mode, live four-state switching, and real imagery. This value gap does **not** permit an unpolished planning preview.
+2. **Theme from the brand color.** Derive palette from Section 6 `primary` (plus `accent`/surfaces/text/muted/border) using the library theme provider. Never ship library default brand color or hard-coded markup hexes.
+3. **Render layout tokens as real structure.** A `header + hero + grid + footer` layout means real regions and content, never raw placeholder `<div>`s. Use mapped library primitives below.
+4. **All four data states, at least once across the page set.** `data` (populated), `loading` (skeleton), `empty` (illustration/icon + call-to-action), `error` (inline banner + retry). Expose them live via Mock State Switcher.
+5. **Real iconography.** Use named icons with consistent stroke weight from the library's icon set. **Never** emoji, Unicode glyphs, or `viewBox="0 0 1 1"` placeholder shapes.
+6. **Every image slot is filled.** No empty tinted boxes; bind real mock-data image URLs.
 
 ---
 
@@ -41,20 +35,20 @@ If you ever emit JSX like this:
 </div>
 ```
 
-…fails the quality bar. It **looks worse than the approved presentation-quality plan preview**, stripping theme, icons, elevation, and state coverage. Preview is a promise; keep it.
+…fails the quality bar by stripping theme, icons, elevation, and state coverage from the approved design contract.
 
 ---
 
 ## Section 6 inputs you MUST consume
 
-| Field in plan §5         | What it controls                                                         |
+| Field in plan §6         | What it controls                                                         |
 |--------------------------|--------------------------------------------------------------------------|
 | `Component Library:`     | Which library's primitives you import and render (mandatory).            |
 | `Style Direction:`       | Density, corner radius, elevation, list-vs-hero bias.                    |
 | `Typography:`            | Font family applied at the app shell level.                              |
 | Color Palette table      | Brand ramp / theme tokens — wire through the library's theme provider.   |
 | Pages table (`Layout`)   | Which **library primitives** to compose per page (see mapping below).    |
-| `.azure/.preview-temp/*.html` + `theme.css` | The **presentation-quality static HTML/CSS preview** the user approved during planning. It is a faithful visual spec: page regions and order, the themed palette, real inline-SVG icons, populated content, and all four data states. What it deliberately omits (raw-static limits): real webfonts, motion, working dark mode, and real photos. **Reproduce it faithfully with real library primitives and add only those production-only capabilities** (see "Polish floor" below) — never regress below it. Do not import, embed, or `<iframe>` it. Folder is deleted in Step 13. |
+| Sample Content           | Domain-specific records and states to seed mock data.                     |
 
 > If Section 6 is missing or `Component Library:` is blank, **STOP**. The plan is incomplete — re-run `azure-project-plan` instead of guessing.
 
@@ -205,7 +199,7 @@ Four states MUST be reachable in running preview **without code edits or server 
    - Pico: `--pico-primary` CSS variable.
 2. **Map `surface` / `text` / `muted` / `border`** to library neutral tokens; never hard-code component JSX colors. Semantic states (success / warning / error) use built-in library semantic tokens, not plan palette.
 3. **Apply `Typography`** at app shell (Fluent: `FluentProvider` style override; Vuetify: `<v-app>` font-family; Angular: `--mat-sys-body-large-font`; Skeleton: theme module; Pico: `:root { font-family: … }`).
-4. Plan-preview webview renders sandboxed, presentational **HTML/CSS** without JavaScript or real component library. Each page at `.azure/.preview-temp/<slug>.html` shares `.azure/.preview-temp/theme.css`. Treat files as **presentation-quality visual spec**: approved regions, themed palette, real icons, populated content, four states. Reproduce with real library primitives and **add static-file gaps**: real webfont, motion, dark mode, imagery. Never import, embed, or `<iframe>` preview. Delete `.azure/.preview-temp/` in Step 13.
+4. Implement the plan's page regions, style direction, palette, and sample content with real library primitives, webfont, motion, dark mode, and imagery.
 
 ---
 
@@ -218,7 +212,7 @@ Four states MUST be reachable in running preview **without code edits or server 
 - [ ] Every data-bearing page exposes all four states (loading / error / empty / data) via a dev-only toggle.
 - [ ] `Style Direction:` is reflected in density and corner radius (e.g. "data-dense" → compact toolbars, tight list rows; "calm and spacious" → generous padding, larger cards).
 - [ ] No `any` types; the four-state contract still holds; auto-auth still works (if applicable).
-- [ ] The scaffolded UI **reproduces the approved preview at `.azure/.preview-temp/<slug>.html` and adds the production-only layer** — same regions, same brand color, same density and populated content, now with real library primitives, real webfont, motion, dark mode, and real imagery the static preview could not include. If a generated page looks **less** polished than the preview, the page has failed the bar.
+- [ ] The scaffolded UI follows the approved plan's regions, brand color, density, and sample content, with real library primitives, webfont, motion, dark mode, and imagery.
 
 ---
 
