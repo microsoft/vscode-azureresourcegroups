@@ -16,18 +16,15 @@ interface UiPreviewCardProps {
     /** When true, disables interactive controls (e.g. color pickers) while the plan is being revised. */
     disabled?: boolean;
     /**
-     * HTML/CSS pages emitted by the planner agent into `.azure/.preview-temp/`
-     * and pushed in by the controller. Each entry is either `pending` (no HTML
-     * yet — show a "Generating preview…" panel) or `ready` (prepare and sanitize
-     * the HTML/CSS before rendering it via `srcDoc`).
+     * Optional legacy HTML/CSS pages from `.azure/.preview-temp/`. Each entry is
+     * either `pending` or `ready` (sanitized before rendering via `srcDoc`).
      */
     previewPages: PreviewPage[];
     previewStatus?: PreviewStatus;
     /**
      * Called when the user picks a new hex for a palette token via the color
      * selector. The parent persists the new hex into the plan's palette so the
-     * swatch and the eventual scaffold reflect it. The live preview is recolored
-     * instantly inside this component (no feedback round-trip).
+     * swatch, sample, and eventual scaffold reflect it.
      */
     onPaletteChange: (token: string, originalHex: string, newHex: string) => void;
     /**
@@ -38,24 +35,14 @@ interface UiPreviewCardProps {
 }
 
 /**
- * Read-only view of Section 6 (Design System & UI). The preview itself is a
- * sandboxed iframe loaded with planner-generated HTML/CSS; below it a per-color
- * hex selector lets the user recolor the design. Each pick is applied to the
- * iframe instantly by injecting CSS-variable overrides into the rendered HTML,
- * and bubbled up so the parent persists the new hex into the plan's palette.
+ * Design colors from Section 6, with a sandboxed iframe for legacy previews.
+ * Color picks are persisted to the plan and applied to any preview instantly.
  */
 export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, onPaletteChange, onEditPage }: UiPreviewCardProps): JSX.Element | null => {
     const palette = useMemo(() => extractPalette(section), [section]);
     const styleDirection = useMemo(() => extractKeyValue(section, 'Style Direction'), [section]);
 
     const [activePageIdx, setActivePageIdx] = useState(0);
-    // Live CSS-variable overrides keyed by `--color-*` name. Applied to the
-    // iframe HTML on every render so a hex pick recolors the preview instantly.
-    const [overrides, setOverrides] = useState<Record<string, string>>({});
-
-    // The card shows two things: the iframe preview and a color picker.
-    // Render whenever either has content — if there's truly nothing to show,
-    // fall back to letting `SectionCard` handle Section 6 instead.
     const hasPages = previewPages.length > 0;
 
     const activePage: PreviewPage | undefined = hasPages
@@ -72,30 +59,24 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     const baseOverrides = useMemo(() => {
         const map: Record<string, string> = {};
         for (const entry of palette) {
-            map[cssVarForToken(entry.token)] = entry.hex;
+            map[cssVarForToken(plainToken(entry.token))] = entry.hex;
         }
         return map;
     }, [palette]);
 
-    // Re-render the page HTML with the plan palette plus the user's live picks
-    // inlined as a trailing `:root { … }` block so the iframe recolors the moment
-    // a hex is picked — no regeneration, no feedback round-trip.
+    // The parent updates the plan palette immediately, including after a refresh.
     const displayedHtml = useMemo(
         () => (activePage?.html
-            ? preparePreviewHtml(activePage.html, activePage.themeCss, previewPages.map(page => page.slug), { ...baseOverrides, ...overrides })
+            ? preparePreviewHtml(activePage.html, activePage.themeCss, previewPages.map(page => page.slug), baseOverrides)
             : undefined),
-        [activePage?.html, activePage?.themeCss, previewPages, baseOverrides, overrides],
+        [activePage?.html, activePage?.themeCss, previewPages, baseOverrides],
     );
 
     if (palette.length === 0 && !hasPages) {
         return null;
     }
 
-    // Picking a hex recolors the iframe instantly via a CSS-variable override
-    // and bubbles the new value up so the parent persists it into the plan.
     const handleColorPick = (entry: PaletteEntry, newHex: string): void => {
-        const cssVar = cssVarForToken(entry.token);
-        setOverrides(prev => ({ ...prev, [cssVar]: newHex }));
         onPaletteChange(entry.token, entry.hex, newHex);
     };
 
@@ -113,7 +94,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     return (
         <div className='sectionCard uiPreviewCard'>
             <div className='uiPreviewCard__header'>
-                <h2>UI Preview</h2>
+                <h2>{hasPages ? 'UI Preview' : 'Design System & UI'}</h2>
             </div>
             {styleDirection && <p className='uiPreviewCard__styleDirection'>{styleDirection}</p>}
 
@@ -155,34 +136,59 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                 </div>
             )}
 
-            <div className='uiPreviewCard__frame'>
-                {isLoading ? (
-                    // Show a spinner whenever the preview is being generated (first
-                    // load or regeneration) in place of the iframe.
-                    <div className='uiPreviewCard__loading' role='status' aria-live='polite'>
-                        <Spinner size='medium' label='Generating preview…' />
-                    </div>
-                ) : (
-                    <iframe
-                        className='uiPreviewCard__iframe'
-                        title={`UI preview for ${activePage.title}`}
-                        srcDoc={displayedHtml}
-                        sandbox='allow-same-origin'
-                        onLoad={handlePreviewLoad}
-                    />
-                )}
-            </div>
+            {hasPages && (
+                <div className='uiPreviewCard__frame'>
+                    {isLoading ? (
+                        <div className='uiPreviewCard__loading' role='status' aria-live='polite'>
+                            <Spinner size='medium' label='Generating preview…' />
+                        </div>
+                    ) : (
+                        <iframe
+                            className='uiPreviewCard__iframe'
+                            title={`UI preview for ${activePage.title}`}
+                            srcDoc={displayedHtml}
+                            sandbox='allow-same-origin'
+                            onLoad={handlePreviewLoad}
+                        />
+                    )}
+                </div>
+            )}
 
             {palette.length > 0 && (
                 <div className='uiPreviewCard__paletteRow'>
                     <span className='uiPreviewCard__paletteLabel'>Colors</span>
-                    <p className='uiPreviewCard__paletteHint'>Pick a color to recolor the preview instantly.</p>
+                    <p className='uiPreviewCard__paletteHint'>Pick a color to update the plan and sample instantly.</p>
+                    <div className='uiPreviewCard__colorSample' role='group' aria-label='Color palette sample'>
+                        <span className='uiPreviewCard__sampleLabel'>Palette preview</span>
+                        <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches' tabIndex={0}>
+                            {palette.map((entry, index) => {
+                                const color = safeSampleHex(entry.hex);
+                                const role = describeColorRole(plainToken(entry.token));
+                                return (
+                                    <li
+                                        key={entry.token}
+                                        className='uiPreviewCard__sampleSwatch'
+                                        style={{
+                                            backgroundColor: color,
+                                            color: readableTextColor(color),
+                                            zIndex: index + 1,
+                                        }}
+                                        aria-label={`${role.label}: ${color.toUpperCase()}`}
+                                    >
+                                        {color.toUpperCase()}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </div>
+                    <p className='uiPreviewCard__paletteHint'>Color sample only, not your app's layout.</p>
                     <ul className='uiPreviewCard__paletteList'>
                         {palette.map((entry) => {
-                            const cssVar = cssVarForToken(entry.token);
-                            const currentHex = overrides[cssVar] ?? entry.hex;
+                            const currentHex = entry.hex;
                             const inputId = `palette-${entry.token.replace(/[^a-z0-9]+/gi, '-')}`;
-                            const label = friendlyToken(entry.token);
+                            const token = plainToken(entry.token);
+                            const role = describeColorRole(token);
+                            const usage = role.usage;
                             return (
                                 <li key={entry.token} className='uiPreviewCard__paletteItem'>
                                     <input
@@ -192,11 +198,12 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                                         value={normalizeHex(currentHex)}
                                         disabled={disabled}
                                         onChange={(e) => handleColorPick(entry, e.target.value)}
-                                        aria-label={entry.usage ? `Color for ${label} — ${entry.usage}` : `Color for ${label}`}
+                                        aria-label={usage ? `Color for ${role.label} — ${usage}` : `Color for ${role.label}`}
                                     />
-                                    <label htmlFor={inputId} className='uiPreviewCard__paletteText' title={entry.usage || undefined}>
-                                        <span className='uiPreviewCard__paletteName'>{label}</span>
-                                        <span className='uiPreviewCard__paletteHex'>{normalizeHex(currentHex).toUpperCase()}</span>
+                                    <label htmlFor={inputId} className='uiPreviewCard__paletteText' title={usage || undefined}>
+                                        <span className='uiPreviewCard__paletteName'>{role.label}</span>
+                                        {usage && <span className='uiPreviewCard__paletteUsage'>{usage}</span>}
+                                        <span className='uiPreviewCard__paletteHex'>{token} · {normalizeHex(currentHex).toUpperCase()}</span>
                                     </label>
                                 </li>
                             );
@@ -291,9 +298,48 @@ function normalizeHex(hex: string): string {
     return /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : '#000000';
 }
 
+function readableTextColor(hex: string): string {
+    const color = normalizeHex(hex);
+    const linearize = (index: number): number => {
+        const channel = parseInt(color.slice(index, index + 2), 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = linearize(1) * 0.2126 + linearize(3) * 0.7152 + linearize(5) * 0.0722;
+    return luminance > 0.179 ? '#000000' : '#ffffff';
+}
+
+function safeSampleHex(hex: string): string {
+    const color = hex.trim();
+    return /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color) ? color : '#000000';
+}
+
+/** Strip markdown code ticks that planners commonly wrap palette tokens in. */
+function plainToken(token: string): string {
+    return token.replace(/`/g, '').trim();
+}
+
+const colorRoles: Record<string, { label: string; usage: string }> = {
+    '--color-primary': { label: 'Primary actions', usage: 'Main buttons, links, and active items' },
+    '--color-on-primary': { label: 'Text on primary actions', usage: 'Text and icons on primary buttons' },
+    '--color-accent': { label: 'Highlights', usage: 'Badges, tags, and highlighted details' },
+    '--color-on-accent': { label: 'Text on highlights', usage: 'Text and icons on badges' },
+    '--color-surface': { label: 'Background', usage: 'Page and card backgrounds' },
+    '--color-text': { label: 'Text', usage: 'Headings and body text' },
+    '--color-muted': { label: 'Secondary text', usage: 'Captions, hints, and timestamps' },
+    '--color-border': { label: 'Borders', usage: 'Dividers, outlines, and card edges' },
+    '--color-success': { label: 'Success', usage: 'Success messages and states' },
+    '--color-warning': { label: 'Warning', usage: 'Warning messages and states' },
+    '--color-danger': { label: 'Error', usage: 'Errors and destructive actions' },
+};
+
+/** Describe where a palette color is used, in plain language rather than design-token jargon. */
+function describeColorRole(token: string): { label: string; usage?: string } {
+    return colorRoles[cssVarForToken(token)] ?? { label: friendlyToken(token) };
+}
+
 /**
  * Turn a raw palette token (`onPrimary`, `on-primary`, `surface`) into a
- * human-readable label for the rare case a palette entry has no `usage` text.
+ * human-readable label for tokens without a known role.
  */
 function friendlyToken(token: string): string {
     const spaced = token

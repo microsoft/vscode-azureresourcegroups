@@ -200,18 +200,20 @@ Login answer.
 ## Stage 3 — Review & approve the plan
 
 The plan agent writes `.azure/project-plan.md` (with `**Status**: Planning`) and opens the **Plan preview** view.
-For apps with a UI, the preview also renders one **UI Preview** card per screen (each a sandboxed HTML
-mock‑up) so you can see the proposed layout before any code is written. Read the plan, then **approve** it (or
-type feedback to revise it). After feedback, the agent keeps the plan in `Planning`, updates any affected UI
-previews, reruns its structural check, and reopens or refocuses the Plan preview for another explicit approval.
+Review the technical plan and its design colors, then **approve** it or submit feedback to revise it. You
+can adjust palette colors in the view and see them applied immediately to a fixed sample showing
+vertical, overlapping color swatches with hex labels. Each editable color is labeled by what it affects
+(for example, **Primary actions**, **Background**, or **Secondary text**) with a short usage description
+of its role and its plan token, independent of the selected shade. This color sample is always available
+when the plan has a palette; it is not a proposed layout for your app. Planning does not generate UI
+mock-ups; the scaffold agent uses the plan's approved Design System & UI section as its visual contract.
+After feedback, the agent keeps the plan in
+`Planning`, reruns its structural check, and reopens or refocuses the plan for another explicit approval.
 
-UI mock-ups are static, offline previews. Their HTML and shared theme are sanitized in the webview before
-rendering; scripts, redirects, embedded pages, remote assets and form submissions are blocked. Inline SVG
-icons, styling, local anchors, links to known sibling preview pages and live palette changes remain
-supported, including 4-digit alpha hex colors and responsive CSS range queries. Only `theme.css` is
-loaded from the preview folder; other stylesheet links are discarded.
-Unsupported links and placeholder `#` links do nothing. Local fragment links scroll within the current
-preview without navigating or reloading the iframe.
+Older projects with `.azure/.preview-temp/` pages can still show their static UI previews. The webview
+sanitizes their HTML and shared theme before rendering; scripts, redirects, embedded pages, remote assets
+and form submissions are blocked. Inline SVG icons, styling, local anchors, known sibling-page links and
+live palette changes remain supported. Unsupported and placeholder links do nothing.
 
 Editable service-stack choices follow the service role and language. API/backend framework controls offer
 **Azure Functions** or **Custom framework**, with a text field for the custom name. Enter a nonempty name
@@ -235,6 +237,12 @@ matching the selected runner.
 <p align="center">
   <img src="images/copilot-create-project/05-plan-preview.png" alt="Plan preview — plan document" />
 </p>
+
+<p align="center">
+  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI colors with layered palette swatches" />
+</p>
+
+Legacy projects may also show an existing UI Preview card:
 
 <p align="center">
   <img src="images/copilot-create-project/05-plan-preview-ui-cards.png" alt="Plan preview — UI Preview card" />
@@ -479,7 +487,7 @@ new subfolder or an empty folder so unattended generation cannot write over exis
 | --- | --- | --- | --- |
 | **Create with Copilot** prompt | `copilotOnRails.createProjectWithCopilot` | — (view controller) | Enter the project description + model, press **Plan**. |
 | **Requirements** view | `copilotOnRails.openRequirementsView` | `open_requirements_view` | Answer per‑service + shared questions; **Submit**. |
-| **Plan preview** view | `copilotOnRails.openScaffoldPlanView` | `open_plan_view` | Review the plan + UI preview cards; **Approve**. |
+| **Plan preview** view | `copilotOnRails.openScaffoldPlanView` | `open_plan_view` | Review the technical plan and design colors; request changes or **Approve**. Legacy projects can show existing UI previews. |
 | **Frontend preview** (Approve UI) | `copilotOnRails.openFrontendPreviewView` | `open_frontend_preview_view` | See the running app (mock data); **Approve UI**. |
 | **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (local dev / deploy). |
 | **Debug plan** view | `copilotOnRails.openDebugPlanView` | `open_local_plan_view` | Review the local debug configuration; approve. |
@@ -559,7 +567,7 @@ Everything the flow produces lives in the workspace, so it's inspectable and rev
 | `.azure/.pending-create` | extension | Short-lived project-folder handoff marker. It activates the extension after the target folder opens, is consumed immediately, and expires after ten minutes. |
 | `.azure/requirements.json` | plan agent | Structured requirements answers (statuses: inferred / needs_input / confirmed). |
 | `.azure/project-plan.md` | plan agent | The plan. `**Status**:` moves `Planning` → `Approved`; may include `**Execution Mode**: auto`. |
-| `.azure/.preview-temp/{theme.css, manifest.json, *.html}` | plan agent | Per‑screen UI preview pages rendered in the Plan view. |
+| `.azure/.preview-temp/{theme.css, manifest.json, *.html}` | legacy plan agent | Optional legacy UI previews rendered in the Plan view; new plans do not create them. |
 | `.azure/integration-plan.md` | scaffold agent | Brief the integrate agent consumes. |
 | `.azure/vscode-debug-plan.md` | debug‑plan agent | The local debug configuration plan. |
 | `.copilot-azure/sessions/{id}/prepare-plan.json` | deploy agent | The structured deployment plan. The Deployment plan view renders its services, cost estimate, and post-deploy recommendations. It reads every field dialect the agent emits — services keyed by `name`, by `kind`, or by ARM type (`azureService`), resource names taken from `naming.resources`, components from `componentMapping[]`, costs from `breakdown`/`items`/`byService`, and recommendations as objects or plain strings — so any of those shapes renders instead of reporting that the plan lists no services. |

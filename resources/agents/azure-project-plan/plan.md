@@ -1,6 +1,6 @@
 ---
 name: azure-project-plan-plan
-description: "Plan-generation phase of the azure-project-plan agent — consume .azure/requirements.json and produce .azure/project-plan.md plus the frontend HTML/CSS preview. Read this on re-entry after the requirements form is submitted; for requirements gathering read requirements.md."
+description: "Plan-generation phase of the azure-project-plan agent — consume .azure/requirements.json and produce .azure/project-plan.md. Read this on re-entry after the requirements form is submitted; for requirements gathering read requirements.md."
 license: MIT
 metadata:
   author: Microsoft
@@ -11,7 +11,7 @@ metadata:
 
 > **AUTHORITATIVE — MANDATORY** during the `azure-project-plan` agent's **plan-generation** phase. Follow exactly; ignore prior assumptions; supersedes all other sources. Never improvise.
 
-> **Scope:** **Phase B only** — generate `.azure/project-plan.md` (Step 3), frontend preview (Step 3.5), and inlined Planning Quick Reference. Assumes requirements gathered per [`requirements.md`](requirements.md) and stored in `.azure/requirements.json`. Shared rules, triggers, autopilot behavior: [`instructions.md`](instructions.md).
+> **Scope:** **Phase B only** — generate `.azure/project-plan.md` (Step 3) using the inlined Planning Quick Reference. Assumes requirements gathered per [`requirements.md`](requirements.md) and stored in `.azure/requirements.json`. Shared rules, triggers, autopilot behavior: [`instructions.md`](instructions.md).
 
 ## ═══════════════════════════════════════════════════
 ## PHASE 1: PLANNING — Plan
@@ -139,7 +139,7 @@ Every row resolves to just two states, following the status rules in [prerequisi
 
 ### Color Palette
 
-> **Choose colors that fit THIS app — never copy the example hexes.** Derive the palette from `Style Direction` above plus any brand cues in the user's prompt (industry, mood, named colors, an existing logo). The `{#…}` values are illustrative placeholders, **not** defaults — only fall back to a plain neutral set when the project genuinely has no brand or style direction (e.g. generic internal tooling). The **Usage** column must describe each color's role in **this app's** UI in domain terms, not generic boilerplate. Token names (`primary`, `accent`, `surface`, `text`, `muted`, `border`) are a **fixed contract** — do NOT rename, add, or drop them; the scaffold's quality contract and preview theming key off these exact names.
+> **Choose colors that fit THIS app — never copy the example hexes.** Derive the palette from `Style Direction` above plus any brand cues in the user's prompt (industry, mood, named colors, an existing logo). The `{#…}` values are illustrative placeholders, **not** defaults — only fall back to a plain neutral set when the project genuinely has no brand or style direction (e.g. generic internal tooling). The **Usage** column must describe each color's role in **this app's** UI in domain terms, not generic boilerplate. Token names (`primary`, `accent`, `surface`, `text`, `muted`, `border`) are a **fixed contract** — do NOT rename, add, or drop them; the scaffold's quality contract keys off these exact names.
 
 | Token | Hex | Usage |
 |-------|-----|-------|
@@ -163,7 +163,7 @@ Every row resolves to just two states, following the status rules in [prerequisi
 
 ### Sample Content
 
-> **Shared content contract — this is what keeps the planning preview and the scaffolded app in parity.** The preview sub-agents (Step 3.5b) and the scaffold agent both read this block and render the **same** records, so the preview faithfully previews what ships instead of generic filler. Author it now, while you have full domain context (Sections 1–4).
+> **Shared content contract.** The scaffold agent reads this block to populate the app with domain-specific records instead of generic filler. Author it now, while you have full domain context (Sections 1–4).
 
 For each page above, list 3–6 representative records using that page's primary entity — a short table or bullet list per page, whatever fits the data shape. Use **real values from this app's domain** (real entity names, realistic numbers, real states) — a recipe app lists recipes, an issue tracker lists issues, a storefront lists products. **Never** emit generic placeholders like "Item 1", "Recent items", "Card title", or lorem ipsum. The skeleton below shows the **format**, not the content — replace every `{...}` with your domain's records.
 
@@ -206,199 +206,22 @@ For each page above, list 3–6 representative records using that page's primary
 
 #### After Writing the Plan
 
-> **Order matters: open plan view BEFORE rendering per-page previews.** Loading lets user interact with plan while previews generate. Opening only after all pages delays plan and breaks flow.
+> **Order matters: open the plan view immediately after writing and checking the plan.** Do not generate a separate UI mock-up.
 
 0. **Self-check structure BEFORE opening view.** Re-read `.azure/project-plan.md`; confirm all below. On failure, **rewrite file** to match skeleton before continuing; do **not** open malformed plan, which shows parse-error banner:
    - Top has bold key-value rows `**Status**:`, `**Created**:`, `**Mode**:`, not YAML front-matter/table.
    - `## 1. Project Overview` has exactly one auth-related value: `**API Login**: Yes` or `No`.
    - Every `##` heading matches numbered `## <N>. <Title>`. No unnumbered `##` headings like `## Overview`, `## Architecture`, `## Services`, or `## Data Stores`.
    - No `mermaid` block or improvised section outside fixed skeleton.
-   - `## 1. Project Overview` has `**Goal**:`; Section 5, when frontend exists, is `## N. Design System & UI` with `**Component Library**:`.
-1. **Write preview scaffolding** per Step 3.5a: `.azure/.preview-temp/theme.css` + `manifest.json`, every page `status: "pending"`. Skip all Step 3.5 without `frontend` service (derived App Type `API only` / `Background worker`; no UI).
-2. **Open plan preview NOW** via `azure-project-plan.agent.md` workflow's `open_plan_view` tool, **immediately after `manifest.json` exists and before page sub-agent fan-out**. Webview watches `.azure/.preview-temp/`, showing plan plus per-page *Generating preview…* placeholders.
-3. **Render page previews** per Step 3.5b: fan out one sub-agent per page. Already-open view replaces each placeholder with HTML when `<slug>.html` lands.
-4. **Present plan**, ask for approval.
-5. If approved, change status `Planning` → `Approved`.
-6. **Immediately invoke `azure-project-scaffold`** (auto-chain); do NOT ask user to invoke it. Scaffold treats `.azure/.preview-temp/*.html` as presentation-quality visual spec, translating it into real components with Frontend stack framework.
+   - `## 1. Project Overview` has `**Goal**:`; when a frontend exists, the plan has `## N. Design System & UI` with `**Component Library**:`.
+1. **Open the plan view NOW** via the `open_plan_view` tool in `azure-project-plan.agent.md` Step C.
+2. **Present the plan**, then stop for explicit approval.
+3. If approved, change status `Planning` → `Approved`.
+4. **Immediately invoke `azure-project-scaffold`** (auto-chain); do NOT ask user to invoke it. Scaffold implements the approved Design System & UI section with the frontend framework and component library.
 
 > **❌ STOP** — Do NOT proceed until approval; then auto-chain immediately.
 
 ---
-
-### Step 3.5: Generate Frontend HTML/CSS Preview (parallel sub-agents)
-
-> **Skip entirely** when Section 6 was omitted: no `frontend` service, derived App Type `API only` / `Background worker`. Otherwise **mandatory**; without it, plan-preview webview permanently shows *Generating preview…* and provides no UI to approve.
-
-**Output location:** `.azure/.preview-temp/` (leading dot; transient gitignored scratch space). Scaffold reads it as presentation-quality visual spec, then deletes it in scaffold Step 13.
-
-**Inputs:** new `.azure/project-plan.md` Section 6 (Color Palette, Typography, Pages, Style Direction, Component Library); **Shared design-quality principles** in [`../shared-references/frontend-quality-bar.md`](../shared-references/frontend-quality-bar.md), the fidelity-agnostic contract for preview and scaffold; per-region recipes in [`references/html-preview.md`](references/html-preview.md). Read html-preview **once** at step start. Parent needs `## Shared CSS` for `theme.css` (Step 3.5a), `## Icons`, and `## Token → HTML recipes` for per-page sub-agent slices (Step 3.5b). Never send Shared CSS to sub-agents.
-
-#### 3.5a. Write `theme.css` and `manifest.json` (do this BEFORE fan-out)
-
-Both files MUST predate plan-preview webview opening so controller renders loading tabs. Use OS-agnostic `create_file`, which auto-creates parent folders.
-
-**`.azure/.preview-temp/theme.css`** — shared stylesheet derived from Section 6:
-
-```css
-:root {
-    /* ── Brand colors (from Section 6 palette) ── */
-    --color-primary: {hex from Section 6};
-    --color-on-primary: {white or near-black, whichever contrasts better};
-    --color-accent: {hex};
-    --color-on-accent: {white or near-black};
-
-    /* ── Surfaces (derive from the palette — do NOT assume a light theme) ── */
-    --color-surface: {hex — page background from Section 6};
-    --color-surface-raised: {a card/panel tone that reads as raised against surface — #ffffff for a light theme, a step LIGHTER than surface for a dark one};
-    --color-surface-sunken: color-mix(in srgb, var(--color-surface) 92%, var(--color-text) 6%);
-
-    /* ── Text & borders ── */
-    --color-text: {hex — e.g. #111827};
-    --color-muted: {hex — e.g. #6b7280};
-    --color-border: {hex — e.g. #e5e7eb};
-
-    /* ── Semantic (status badges, alerts) ── */
-    --color-success: #16a34a;
-    --color-warning: #d97706;
-    --color-danger:  #dc2626;
-
-    /* ── Typography ── */
-    --font-body: {typography from Section 6}, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-heading: var(--font-body);
-    --text-xs: 11px;
-    --text-sm: 13px;
-    --text-base: 14px;
-    --text-lg: 16px;
-    --text-xl: 20px;
-    --text-2xl: 26px;
-    --text-3xl: 34px;
-
-    /* ── Shape (match the roundness to Style Direction — these are a neutral middle, not a mandate) ── */
-    /* sharp/technical → 2–4px · balanced → the values below · soft/friendly → 12–18px */
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 16px;
-    --radius-pill: 9999px;
-
-    /* ── Spacing scale (4px base) ── */
-    --space-1: 4px;
-    --space-2: 8px;
-    --space-3: 12px;
-    --space-4: 16px;
-    --space-5: 20px;
-    --space-6: 28px;
-    --space-7: 40px;
-    --space-8: 56px;
-
-    /* ── Elevation (multi-tier — gives cards/buttons/menus real depth) ── */
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.10);
-    --shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.16);
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-body {
-    background: var(--color-surface);
-    color: var(--color-text);
-    font-family: var(--font-body);
-    font-size: var(--text-base);
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-}
-h1, h2, h3, h4 {
-    font-family: var(--font-heading);
-    line-height: 1.2;
-    margin: 0;
-}
-a { color: var(--color-primary); text-decoration: none; }
-a:hover { text-decoration: underline; }
-/* Plus the shared component CSS from references/html-preview.md §Shared CSS */
-```
-
-> **Aim for presentation quality:** stakeholder-ready visual spec with depth from multi-tier `--shadow-*`, consistent radius, coherent palette, clear type hierarchy. `references/html-preview.md` Shared CSS adds hover/focus transitions, skeleton shimmer, and polished empty/error states. Per `shared-references/frontend-quality-bar.md`, raw-static preview leaves only real webfonts, JavaScript behavior, and real photos to scaffold; everything else looks finished.
-
-Paste full Shared CSS from `references/html-preview.md` into same file. Keep header, nav, sidebar, hero, etc. names exactly as defined so per-page HTML matches.
-
-**`.azure/.preview-temp/manifest.json`** — one entry per page in Section 6's Pages table:
-
-```json
-{
-    "generatedAt": "{ISO timestamp}",
-    "previewStatus": "{ready | generating}",
-    "pages": [
-        { "slug": "dashboard", "title": "Dashboard", "route": "/", "status": "pending" },
-        { "slug": "settings",  "title": "Settings",  "route": "/settings", "status": "pending" }
-    ]
-}
-```
-
-- `previewStatus`: overall state; `"generating"` while initial/revision work runs, `"ready"` when all complete. Set `"generating"` before preview writes and `"ready"` after all pages. **Always update for initial generation and feedback revisions**.
-- `slug`: kebab-cased page name (`Photo Upload` → `photo-upload`), unique and matching eventual `<slug>.html`.
-- `route`: exact Section 6 Pages path; default `/<slug>` if missing.
-- `status`: starts `"pending"` per page; SHOULD become `"ready"` in step 3.5c after HTML write for accuracy. Rendering instead depends on **non-empty `<slug>.html` presence**. Manifest supplies page list (slug/title/route) and initial loading tabs.
-
-#### 3.5a-open. Open the plan view NOW — before fanning out
-
-Once `theme.css` and `manifest.json` exist, workflow opens plan view via `open_plan_view` per `azure-project-plan.agent.md` Step C. **Do this before Step 3.5b.** User immediately gets plan plus one *Generating preview…* tab per manifest page while sub-agents render. Do **not** wait for completion; this ordering prevents that delay regression.
-
-> **Embedded webview only** (agent Hard rule 8): render preview *exclusively* as sandboxed iframes in plan webview **UI Preview** card; never `simpleBrowser.show`, `vscode.env.openExternal`, dev server, or `.preview-temp/*.html` editor tab. Planning preview has no port/URL.
-
-#### 3.5b. Fan out one sub-agent per page (parallel)
-
-Launch one `runSubagent` per page, **all in one tool-call batch**; platform parallelizes them. Cap at **4 concurrent**; split more pages into batches of 4. Each prompt MUST contain:
-
-1. The page's row from Section 6's Pages table (page name, route, purpose, layout regions).
-2. Color Palette, Typography, Style Direction, Component Library values for visual fidelity.
-3. **App domain context** — 1–2 sentence Sections 1–2 summary plus relevant entity/data model.
-4. **Page records from Section 6 Sample Content** — required real domain-specific rows/values. Shared content contract; scaffold reproduces them.
-5. **Only needed region recipes** from already-read `## Token → HTML recipes`: recipes for this row's layout tokens; `## Icons` inline-SVG library; `## Adapting sizing to the domain`; `## Wrapping a full page`; `## Hard rules`. **Do NOT pass `## Shared CSS`** (~500 lines), already in `theme.css`; pages link to `theme.css`. **Do NOT pass unnamed region recipes.**
-6. **Parent-assigned state.** Across pages, depict each non-data state **at least once**: one data-bearing page `loading (skeleton)`, one tab/section `empty`, one page `error (inline banner)`. Give matching recipe/instruction only to assigned sub-agent; all others render populated `data`.
-7. The exact output path: `.azure/.preview-temp/<slug>.html`.
-8. A directive: *"Write a single self-contained, **presentation-quality** HTML file linking to `./theme.css` — it must look like a finished product screen, not a wireframe. Use the per-region recipes provided above, in the order from the page's Layout. Replace every `{...}` placeholder token with the real Sample Content provided above — never generic filler like 'Item 1', 'Recent items', or 'Card title'. Put a **real inline-SVG icon** (from the `## Icons` block) in every nav item, sidebar item, KPI tile, section-title row, empty state, and primary CTA — no emoji, no glyphs. **Fill every image slot** with a neutral placeholder (surface + border media block with a muted icon, or initials) — never a brand-color gradient and never an empty box. Name primary CTAs after their action ('Create project', not 'Submit'). In nav/sidebar, link each **sibling** page with `href="./<sibling-slug>.html"` (the sibling's kebab-cased page name, matching its `<slug>.html`) so cross-page navigation works; the current page's own link uses `href="#"`. Do NOT add a banner claiming the app 'will use' a different library. Do NOT add `<script>` tags or inline `on*=` handlers (they are stripped before rendering). Do NOT inline any CSS — all styling MUST come from `./theme.css` (only the tiny layout shims shown in the recipes are allowed)."*
-
-Expected file shape:
-
-```html
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <title>{Page Title} — Preview</title>
-    <link rel="stylesheet" href="./theme.css">
-</head>
-<body>
-    <!-- Per-region HTML per references/html-preview.md, in the order from the plan's Pages table -->
-</body>
-</html>
-```
-
-> ⚠️ `<link rel="stylesheet" href="./theme.css">` is load-bearing. `ScaffoldPlanViewController` replaces it at runtime with inline `<style>`, making iframe `srcDoc` self-contained. Inline CSS or different `href` prevents substitution and yields unstyled HTML.
-
-#### 3.5c. (Optional) Flip statuses to `ready` after each page lands
-
-Webview renders when `<slug>.html` exists; it does **not** await manifest `status`. For manifest accuracy, SHOULD change each `manifest.json` page `status` to `"ready"` after HTML write. Either:
-- update after every sub-agent (more responsive), or
-- update once after all complete (simpler).
-
-**Always set `"previewStatus": "ready"` in final manifest update** after all pages to dismiss webview "Generating preview…" overlay.
-
-Webview watcher refreshes on every `.azure/.preview-temp/` change, so tabs render near-real-time.
-
-> **✅ Checkpoint**: `.azure/.preview-temp/{theme.css, manifest.json, *.html}` exist. Every page has non-empty `<slug>.html`, enabling render; manifest `status` is best-effort bookkeeping. `manifest.json` has `"previewStatus": "ready"`. Plan-preview webview shows each rendered HTML iframe.
-
-#### 3.5d. Updating previews after user feedback
-
-For plan changes affecting preview pages (e.g. color, layout, content), MUST update `previewStatus` in `manifest.json`:
-
-1. **Before preview writes**: set `manifest.json` `"previewStatus": "generating"` to immediately show "Generating preview…" overlay.
-2. **Edit affected files** — `theme.css`, `project-plan.md`, and/or `<slug>.html` pages.
-3. **After all preview writes**: set `manifest.json` `"previewStatus": "ready"` to dismiss overlay.
-
-If feedback changes only plan text (e.g. section rename/description), requiring no `.azure/.preview-temp/` changes, do **not** touch `previewStatus`; leave `"ready"`. This field alone drives overlay; `"generating"` without preview work confuses user.
-
-Webview watches all `.azure/.preview-temp/`, automatically picking up manifest updates. Failing to update `previewStatus` during preview rewrites leaves overlay absent and confuses user.
 
 After **every** feedback revision, keep `.azure/project-plan.md` at `**Status**: Planning`, rerun the Step 3 structural self-check, and call `open_plan_view` again before summarizing the changes or asking for approval. This call is required even when the webview is already open because it refocuses the revised plan. Then stop at the approval gate; never call `start_project_scaffold` until the user explicitly approves the revised plan.
 
@@ -458,9 +281,7 @@ After **every** feedback revision, keep `.azure/project-plan.md` at `**Status**:
 | `None` (plain HTML / Static + API) | **Pico.css** + native form controls | Bulma, water.css | user explicitly names one |
 | `None` + `Background worker` | omit Section 6 entirely | \u2014 | always omit when there is no UI |
 
-> **Why this matters**: Without `Component Library:`, scaffold treats region tokens (`header`, `hero`, `grid`, ...) as raw layout, producing blocky placeholder `<div>` JSX worse than presentation-quality preview. With `Component Library:`, scaffold renders regions using themed real library primitives: cards, tabs, fields, toolbars, message bars.
-
-> **Plan-preview note**: Webview renders Section 6 as **sandboxed HTML/CSS iframe** from `.azure/.preview-temp/<page>.html`: presentation-quality theme, real inline-SVG icons, elevation, populated content, all four data states. Raw-static limits leave only real webfonts, JavaScript behavior, and real photos to scaffold. Scaffold reproduces this look with planned `Component Library`, adds production capabilities, and must never be less polished.
+> **Why this matters**: Without `Component Library:`, scaffold may treat region tokens (`header`, `hero`, `grid`, ...) as raw layout, producing blocky placeholder `<div>` JSX. With `Component Library:`, scaffold renders regions using themed real library primitives: cards, tabs, fields, toolbars, message bars.
 
 ### Error Response Contract
 
@@ -558,7 +379,7 @@ project-root/
 ## Next
 
 > **Automatic** after approval: immediately invoke **azure-project-scaffold**:
-> - Generates frontend preview (if applicable) with auto-open in VS Code Simple Browser
+> - Generates the frontend (if applicable) from the plan's design contract
 > - Scaffolds backend (services, handlers, migrations, types)
 > - Auto-invokes **azure-project-integrate** to wire the frontend to live data, smoke-test the backend, and create migrations
 >
