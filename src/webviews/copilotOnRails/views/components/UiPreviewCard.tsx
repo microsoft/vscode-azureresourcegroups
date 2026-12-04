@@ -5,7 +5,7 @@
 
 import { Button, Spinner, Tooltip } from '@fluentui/react-components';
 import { CommentEditRegular } from '@fluentui/react-icons';
-import { useMemo, useState, type CSSProperties, type JSX, type SyntheticEvent } from 'react';
+import { useMemo, useState, type JSX, type SyntheticEvent } from 'react';
 import { type PaletteEntry, type ScaffoldPlanSection, type PreviewPage, type PreviewStatus } from '../utils/parseScaffoldPlanMarkdown';
 import { preparePreviewHtml } from '../utils/preparePreviewHtml';
 import { handlePreviewClick } from '../utils/previewNavigation';
@@ -59,18 +59,10 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     const baseOverrides = useMemo(() => {
         const map: Record<string, string> = {};
         for (const entry of palette) {
-            map[cssVarForToken(entry.token)] = entry.hex;
+            map[cssVarForToken(plainToken(entry.token))] = entry.hex;
         }
         return map;
     }, [palette]);
-
-    const sampleStyle: CSSProperties & Record<string, string> = {};
-    for (const token of ['primary', 'accent', 'surface', 'text', 'muted', 'border', 'on-primary', 'on-accent']) {
-        const value = baseOverrides[`--color-${token}`];
-        if (value && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) {
-            sampleStyle[`--preview-${token}`] = value;
-        }
-    }
 
     // The parent updates the plan palette immediately, including after a refresh.
     const displayedHtml = useMemo(
@@ -166,21 +158,28 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                 <div className='uiPreviewCard__paletteRow'>
                     <span className='uiPreviewCard__paletteLabel'>Colors</span>
                     <p className='uiPreviewCard__paletteHint'>Pick a color to update the plan and sample instantly.</p>
-                    <div className='uiPreviewCard__colorSample' style={sampleStyle} role='group' aria-label='Color palette sample'>
-                        <div className='uiPreviewCard__sampleHeading'>
-                            <span className='uiPreviewCard__sampleLabel'>Your workspace</span>
-                            <span className='uiPreviewCard__sampleBadge'>Active</span>
-                        </div>
-                        <h3>Bring your ideas together</h3>
-                        <p>A place to plan, create, and keep things moving.</p>
-                        <div className='uiPreviewCard__sampleItem'>
-                            <span className='uiPreviewCard__sampleMarker' />
-                            <span>Your next great project</span>
-                        </div>
-                        <div className='uiPreviewCard__sampleActions'>
-                            <span className='uiPreviewCard__samplePrimary'>Create project</span>
-                            <span className='uiPreviewCard__sampleSecondary'>View projects</span>
-                        </div>
+                    <div className='uiPreviewCard__colorSample' role='group' aria-label='Color palette sample'>
+                        <span className='uiPreviewCard__sampleLabel'>Palette preview</span>
+                        <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches'>
+                            {palette.map((entry, index) => {
+                                const color = safeSampleHex(entry.hex);
+                                const role = describeColorRole(plainToken(entry.token));
+                                return (
+                                    <li
+                                        key={entry.token}
+                                        className='uiPreviewCard__sampleSwatch'
+                                        style={{
+                                            backgroundColor: color,
+                                            color: readableTextColor(color),
+                                            zIndex: palette.length - index,
+                                        }}
+                                        aria-label={`${role.label}: ${color.toUpperCase()}`}
+                                    >
+                                        {color.toUpperCase()}
+                                    </li>
+                                );
+                            })}
+                        </ul>
                     </div>
                     <p className='uiPreviewCard__paletteHint'>Color sample only, not your app's layout.</p>
                     <ul className='uiPreviewCard__paletteList'>
@@ -298,6 +297,21 @@ function normalizeHex(hex: string): string {
         h = h.slice(0, 7);
     }
     return /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : '#000000';
+}
+
+function readableTextColor(hex: string): string {
+    const color = normalizeHex(hex);
+    const linearize = (index: number): number => {
+        const channel = parseInt(color.slice(index, index + 2), 16) / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = linearize(1) * 0.2126 + linearize(3) * 0.7152 + linearize(5) * 0.0722;
+    return luminance > 0.179 ? '#000000' : '#ffffff';
+}
+
+function safeSampleHex(hex: string): string {
+    const color = hex.trim();
+    return /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color) ? color : '#000000';
 }
 
 /** Strip markdown code ticks that planners commonly wrap palette tokens in. */

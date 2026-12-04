@@ -224,86 +224,49 @@
     .uiPreviewCard__colorSample {
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        margin: 4px 0;
-        padding: 24px;
-        border: 1px solid var(--preview-border);
-        border-radius: 8px;
-        background: var(--preview-surface);
-        color: var(--preview-text);
-        font-family: var(--preview-font);
-
-        h3, p {
-            margin: 0;
-        }
-
-        h3 {
-            font-size: 1.4em;
-            line-height: 1.3;
-        }
-
-        p, .uiPreviewCard__sampleLabel {
-            color: var(--preview-muted);
-        }
-    }
-
-    .uiPreviewCard__sampleHeading, .uiPreviewCard__sampleActions {
-        display: flex;
-        flex-wrap: wrap;
         align-items: center;
         gap: 12px;
-    }
-
-    .uiPreviewCard__sampleHeading {
-        justify-content: space-between;
+        margin: 4px 0;
+        padding: 18px 16px 24px;
+        border: 1px solid var(--vscode-widget-border);
+        border-radius: 12px;
+        background: var(--vscode-editorWidget-background);
     }
 
     .uiPreviewCard__sampleLabel {
-        font-size: 0.8em;
+        align-self: flex-start;
+        font-size: 0.72em;
         font-weight: 600;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.06em;
+        color: var(--vscode-descriptionForeground);
     }
 
-    .uiPreviewCard__sampleBadge {
-        padding: 3px 10px;
-        border-radius: 12px;
-        background: var(--preview-accent);
-        color: var(--preview-on-accent);
-        font-size: 0.8em;
-    }
-
-    .uiPreviewCard__sampleItem {
+    .uiPreviewCard__sampleSwatches {
+        list-style: none;
         display: flex;
+        flex-direction: column;
         align-items: center;
-        gap: 10px;
-        padding: 14px;
-        border: 1px solid var(--preview-border);
-        border-radius: 6px;
+        width: min(100%, 440px);
+        margin: 0 auto;
+        padding: 0 12px 10px;
     }
 
-    .uiPreviewCard__sampleMarker {
-        flex-shrink: 0;
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--preview-primary);
-    }
-
-    .uiPreviewCard__samplePrimary, .uiPreviewCard__sampleSecondary {
-        padding: 8px 14px;
-        border: 1px solid var(--preview-primary);
-        border-radius: 5px;
+    .uiPreviewCard__sampleSwatch {
+        display: flex;
+        align-items: flex-start;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 62px;
+        margin-top: -18px;
+        padding: 15px 26px 12px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 999px;
+        box-shadow: 0 5px 12px rgba(0, 0, 0, 0.18);
+        font-family: var(--vscode-editor-font-family, monospace);
+        font-size: 0.76em;
         font-weight: 600;
-    }
-
-    .uiPreviewCard__samplePrimary {
-        background: var(--preview-primary);
-        color: var(--preview-on-primary);
-    }
-
-    .uiPreviewCard__sampleSecondary {
-        color: var(--preview-primary);
+        letter-spacing: 0.025em;
     }
 
     .uiPreviewCard__paletteItem {

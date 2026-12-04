@@ -107,13 +107,12 @@ suite('Scaffold plan view in a browser', () => {
                                 iframeSrcdoc: document.querySelector('.uiPreviewCard__iframe')?.getAttribute('srcdoc'),
                                 paletteCount: document.querySelectorAll('input[type=color]').length,
                                 sampleCount: document.querySelectorAll('.uiPreviewCard__colorSample').length,
-                                sampleStyle: document.querySelector('.uiPreviewCard__colorSample')?.getAttribute('style'),
-                                samplePrimary: getComputedStyle(document.querySelector('.uiPreviewCard__samplePrimary') || document.body).backgroundColor,
-                                sampleAccent: getComputedStyle(document.querySelector('.uiPreviewCard__sampleBadge') || document.body).backgroundColor,
-                                sampleSurface: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample') || document.body).backgroundColor,
-                                sampleText: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample') || document.body).color,
-                                sampleMuted: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample p') || document.body).color,
-                                sampleBorder: getComputedStyle(document.querySelector('.uiPreviewCard__sampleItem') || document.body).borderColor,
+                                sampleSwatchColors: [...document.querySelectorAll('.uiPreviewCard__sampleSwatch')]
+                                    .map(element => getComputedStyle(element).backgroundColor),
+                                sampleSwatchTextColors: [...document.querySelectorAll('.uiPreviewCard__sampleSwatch')]
+                                    .map(element => getComputedStyle(element).color),
+                                sampleSwatchStyles: [...document.querySelectorAll('.uiPreviewCard__sampleSwatch')]
+                                    .map(element => element.getAttribute('style')),
                                 paletteLabels: [...document.querySelectorAll('.uiPreviewCard__paletteText')].map(element => element.textContent),
                                 approveDisabled: [...document.querySelectorAll('button')]
                                     .find(button => button.textContent.includes('Approve Plan'))?.disabled,
@@ -175,12 +174,22 @@ suite('Scaffold plan view in a browser', () => {
         assert.strictEqual(result.frameCount, 0);
         assert.strictEqual(result.paletteCount, 6);
         assert.strictEqual(result.sampleCount, 1);
-        assert.strictEqual(result.samplePrimary, 'rgb(18, 52, 86)');
-        assert.strictEqual(result.sampleAccent, 'rgb(101, 67, 33)');
-        assert.strictEqual(result.sampleSurface, 'rgb(250, 250, 250)');
-        assert.strictEqual(result.sampleText, 'rgb(17, 17, 17)');
-        assert.strictEqual(result.sampleMuted, 'rgb(85, 85, 85)');
-        assert.strictEqual(result.sampleBorder, 'rgb(221, 221, 221)');
+        assert.deepStrictEqual(result.sampleSwatchColors, [
+            'rgb(18, 52, 86)',
+            'rgb(101, 67, 33)',
+            'rgb(250, 250, 250)',
+            'rgb(17, 17, 17)',
+            'rgb(85, 85, 85)',
+            'rgb(221, 221, 221)',
+        ]);
+        assert.deepStrictEqual(result.sampleSwatchTextColors, [
+            'rgb(255, 255, 255)',
+            'rgb(255, 255, 255)',
+            'rgb(0, 0, 0)',
+            'rgb(255, 255, 255)',
+            'rgb(255, 255, 255)',
+            'rgb(0, 0, 0)',
+        ]);
         assert.deepStrictEqual(result.paletteLabels, [
             'Primary actionsActionsprimary · #123456',
             'HighlightsBadges, tags, and highlighted detailsaccent · #654321',
@@ -192,7 +201,8 @@ suite('Scaffold plan view in a browser', () => {
         assert.strictEqual(result.feedbackPresent, true);
 
         const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });
-        assert.strictEqual(updated.samplePrimary, 'rgb(171, 205, 239)');
+        assert.ok(Array.isArray(updated.sampleSwatchColors));
+        assert.strictEqual(updated.sampleSwatchColors[0], 'rgb(171, 205, 239)');
         assert.ok(Array.isArray(updated.posted) && updated.posted.some(message =>
             isJsonObject(message) && message.command === 'persistPaletteColors'
             && Array.isArray(message.changes) && message.changes.some(change =>
@@ -200,7 +210,8 @@ suite('Scaffold plan view in a browser', () => {
 
         await post({ command: 'setPlanData', data: plan });
         const refreshed = await probe();
-        assert.strictEqual(refreshed.samplePrimary, 'rgb(18, 52, 86)');
+        assert.ok(Array.isArray(refreshed.sampleSwatchColors));
+        assert.strictEqual(refreshed.sampleSwatchColors[0], 'rgb(18, 52, 86)');
     });
 
     test('retains legacy previews and clears stale generation status when they reappear', async () => {
@@ -239,7 +250,7 @@ suite('Scaffold plan view in a browser', () => {
             isJsonObject(message) && message.command === 'approvePlan'));
     });
 
-    test('keeps the fixed sample safe with missing or invalid palette colors', async () => {
+    test('keeps palette swatches safe with missing or invalid colors', async () => {
         await post({
             command: 'setPlanData',
             data: {
@@ -259,10 +270,15 @@ suite('Scaffold plan view in a browser', () => {
         });
         const result = await probe();
         assert.strictEqual(result.sampleCount, 1);
-        assert.strictEqual(result.sampleAccent, 'rgb(92, 45, 145)');
-        assert.strictEqual(result.sampleSurface, 'rgb(170, 187, 204)');
-        assert.ok(typeof result.sampleStyle === 'string' && !result.sampleStyle.includes('url(') && !result.sampleStyle.includes('untrusted-property'));
-        assert.ok(typeof result.sampleStyle === 'string' && result.sampleStyle.includes('--preview-text: #1234') && result.sampleStyle.includes('--preview-border: #11223344'));
+        assert.ok(Array.isArray(result.sampleSwatchColors));
+        assert.strictEqual(result.sampleSwatchColors[0], 'rgb(0, 0, 0)');
+        assert.strictEqual(result.sampleSwatchColors[1], 'rgb(170, 187, 204)');
+        assert.ok(result.sampleSwatchColors[2] !== 'rgb(0, 0, 0)');
+        assert.ok(result.sampleSwatchColors[3] !== 'rgb(0, 0, 0)');
+        assert.strictEqual(result.sampleSwatchColors[4], 'rgb(255, 255, 255)');
+        assert.ok(Array.isArray(result.sampleSwatchStyles));
+        const styles = result.sampleSwatchStyles.join(' ');
+        assert.ok(styles.includes('rgba(') && !styles.includes('url(') && !styles.includes('untrusted-property'));
     });
 
     async function post(message: object): Promise<void> {
