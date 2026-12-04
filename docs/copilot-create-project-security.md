@@ -71,6 +71,10 @@ Cloud Shell endpoint policy. Preserve loopback preview servers and remote port-f
 
 ### Static UI previews
 
+The built-in color sample uses fixed React markup, not workspace HTML. Apply palette values only to
+the sample's allowlisted color custom properties, accepting only 3-, 4-, 6- or 8-digit hex colors.
+Do not pass arbitrary CSS, URLs, or artifact-supplied property names into the host document's styles.
+
 The preview reader transports `.azure/.preview-temp/*.html` and `theme.css` as untrusted text.
 `UiPreviewCard` must call `preparePreviewHtml` immediately before assigning iframe `srcDoc`. That
 browser-only helper uses a separate DOMPurify instance, preserving static HTML, inline SVG icons and

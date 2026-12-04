@@ -5,7 +5,7 @@
 
 import { Button, Spinner, Tooltip } from '@fluentui/react-components';
 import { CommentEditRegular } from '@fluentui/react-icons';
-import { useMemo, useState, type JSX, type SyntheticEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type JSX, type SyntheticEvent } from 'react';
 import { type PaletteEntry, type ScaffoldPlanSection, type PreviewPage, type PreviewStatus } from '../utils/parseScaffoldPlanMarkdown';
 import { preparePreviewHtml } from '../utils/preparePreviewHtml';
 import { handlePreviewClick } from '../utils/previewNavigation';
@@ -68,6 +68,14 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
         }
         return map;
     }, [palette]);
+
+    const sampleStyle: CSSProperties & Record<string, string> = {};
+    for (const token of ['primary', 'accent', 'surface', 'text', 'muted', 'border', 'on-primary', 'on-accent']) {
+        const value = overrides[`--color-${token}`] ?? baseOverrides[`--color-${token}`];
+        if (value && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) {
+            sampleStyle[`--preview-${token}`] = value;
+        }
+    }
 
     // Re-render the page HTML with the plan palette plus the user's live picks
     // inlined as a trailing `:root { … }` block so the iframe recolors the moment
@@ -168,7 +176,24 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
             {palette.length > 0 && (
                 <div className='uiPreviewCard__paletteRow'>
                     <span className='uiPreviewCard__paletteLabel'>Colors</span>
-                    <p className='uiPreviewCard__paletteHint'>{hasPages ? 'Pick a color to recolor the preview instantly.' : 'Pick a color to update the plan.'}</p>
+                    <p className='uiPreviewCard__paletteHint'>Pick a color to update the plan and sample instantly.</p>
+                    <div className='uiPreviewCard__colorSample' style={sampleStyle} role='group' aria-label='Color palette sample'>
+                        <div className='uiPreviewCard__sampleHeading'>
+                            <span className='uiPreviewCard__sampleLabel'>Your workspace</span>
+                            <span className='uiPreviewCard__sampleBadge'>Active</span>
+                        </div>
+                        <h3>Bring your ideas together</h3>
+                        <p>A place to plan, create, and keep things moving.</p>
+                        <div className='uiPreviewCard__sampleItem'>
+                            <span className='uiPreviewCard__sampleMarker' />
+                            <span>Your next great project</span>
+                        </div>
+                        <div className='uiPreviewCard__sampleActions'>
+                            <span className='uiPreviewCard__samplePrimary'>Create project</span>
+                            <span className='uiPreviewCard__sampleSecondary'>View projects</span>
+                        </div>
+                    </div>
+                    <p className='uiPreviewCard__paletteHint'>Color sample only, not your app's layout.</p>
                     <ul className='uiPreviewCard__paletteList'>
                         {palette.map((entry) => {
                             const cssVar = cssVarForToken(entry.token);

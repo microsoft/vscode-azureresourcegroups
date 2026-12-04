@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+import { compile } from 'sass';
 import * as vscode from 'vscode';
 import { isJsonObject } from '../../src/webviews/copilotOnRails/shared/jsonUtils';
 import { type PreviewPage, type ScaffoldPlanData } from '../../src/webviews/copilotOnRails/views/utils/parseScaffoldPlanMarkdown';
@@ -29,7 +30,16 @@ suite('Scaffold plan view in a browser', () => {
                 title: 'Design System & UI',
                 content: [
                     { type: 'keyValue', key: 'Style Direction', value: 'A clean workspace' },
-                    { type: 'colorPalette', entries: [{ token: 'primary', hex: '#123456', usage: 'Actions' }] },
+                    {
+                        type: 'colorPalette', entries: [
+                            { token: 'primary', hex: '#123456', usage: 'Actions' },
+                            { token: 'accent', hex: '#654321', usage: 'Highlights' },
+                            { token: 'surface', hex: '#fafafa', usage: 'Background' },
+                            { token: 'text', hex: '#111111', usage: 'Body text' },
+                            { token: 'muted', hex: '#555555', usage: 'Captions' },
+                            { token: 'border', hex: '#dddddd', usage: 'Dividers' },
+                        ],
+                    },
                 ],
             },
         ],
@@ -96,6 +106,14 @@ suite('Scaffold plan view in a browser', () => {
                                 frameCount: document.querySelectorAll('.uiPreviewCard__frame').length,
                                 iframeSrcdoc: document.querySelector('.uiPreviewCard__iframe')?.getAttribute('srcdoc'),
                                 paletteCount: document.querySelectorAll('input[type=color]').length,
+                                sampleCount: document.querySelectorAll('.uiPreviewCard__colorSample').length,
+                                sampleStyle: document.querySelector('.uiPreviewCard__colorSample')?.getAttribute('style'),
+                                samplePrimary: getComputedStyle(document.querySelector('.uiPreviewCard__samplePrimary') || document.body).backgroundColor,
+                                sampleAccent: getComputedStyle(document.querySelector('.uiPreviewCard__sampleBadge') || document.body).backgroundColor,
+                                sampleSurface: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample') || document.body).backgroundColor,
+                                sampleText: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample') || document.body).color,
+                                sampleMuted: getComputedStyle(document.querySelector('.uiPreviewCard__colorSample p') || document.body).color,
+                                sampleBorder: getComputedStyle(document.querySelector('.uiPreviewCard__sampleItem') || document.body).borderColor,
                                 approveDisabled: [...document.querySelectorAll('button')]
                                     .find(button => button.textContent.includes('Approve Plan'))?.disabled,
                                 feedbackPresent: !!document.querySelector('[aria-label="Feedback"]'),
@@ -133,7 +151,8 @@ suite('Scaffold plan view in a browser', () => {
                 }
             });
             const scriptUri = panel.webview.asWebviewUri(vscode.Uri.file(bundlePath));
-            panel.webview.html = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${panel.webview.cspSource}; frame-src 'self'; style-src 'unsafe-inline';"></head><body><div id="root"></div><script src="${scriptUri}"></script></body></html>`;
+            const css = compile(resolve(__dirname, '../../src/webviews/copilotOnRails/views/styles/uiPreviewCard.scss')).css;
+            panel.webview.html = `<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${panel.webview.cspSource}; frame-src 'self'; style-src 'unsafe-inline';"><style>${css}</style></head><body><div id="root"></div><script src="${scriptUri}"></script></body></html>`;
         });
     });
 
@@ -153,11 +172,19 @@ suite('Scaffold plan view in a browser', () => {
         assert.ok(Array.isArray(result.headings) && !result.headings.includes('UI Preview'));
         assert.ok(typeof result.text === 'string' && !result.text.includes('Generating preview'));
         assert.strictEqual(result.frameCount, 0);
-        assert.strictEqual(result.paletteCount, 1);
+        assert.strictEqual(result.paletteCount, 6);
+        assert.strictEqual(result.sampleCount, 1);
+        assert.strictEqual(result.samplePrimary, 'rgb(18, 52, 86)');
+        assert.strictEqual(result.sampleAccent, 'rgb(101, 67, 33)');
+        assert.strictEqual(result.sampleSurface, 'rgb(250, 250, 250)');
+        assert.strictEqual(result.sampleText, 'rgb(17, 17, 17)');
+        assert.strictEqual(result.sampleMuted, 'rgb(85, 85, 85)');
+        assert.strictEqual(result.sampleBorder, 'rgb(221, 221, 221)');
         assert.strictEqual(result.approveDisabled, false);
         assert.strictEqual(result.feedbackPresent, true);
 
         const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });
+        assert.strictEqual(updated.samplePrimary, 'rgb(171, 205, 239)');
         assert.ok(Array.isArray(updated.posted) && updated.posted.some(message =>
             isJsonObject(message) && message.command === 'persistPaletteColors'
             && Array.isArray(message.changes) && message.changes.some(change =>
@@ -178,6 +205,7 @@ suite('Scaffold plan view in a browser', () => {
         const restored = await probe();
         assert.ok(Array.isArray(restored.headings) && restored.headings.includes('UI Preview'));
         assert.strictEqual(restored.frameCount, 1);
+        assert.strictEqual(restored.sampleCount, 1);
         assert.ok(typeof restored.iframeSrcdoc === 'string' && restored.iframeSrcdoc.includes('Legacy dashboard'));
         assert.ok(typeof restored.iframeSrcdoc === 'string' && !restored.iframeSrcdoc.includes('<script'));
     });
@@ -197,6 +225,32 @@ suite('Scaffold plan view in a browser', () => {
         const approved = await probe({ click: '.headerActions button:last-child' });
         assert.ok(Array.isArray(approved.posted) && approved.posted.some(message =>
             isJsonObject(message) && message.command === 'approvePlan'));
+    });
+
+    test('keeps the fixed sample safe with missing or invalid palette colors', async () => {
+        await post({
+            command: 'setPlanData',
+            data: {
+                ...plan,
+                sections: [{
+                    number: 6, title: 'Design System & UI', content: [{
+                        type: 'colorPalette', entries: [
+                            { token: 'accent', hex: 'url(https://example.invalid/image)', usage: 'Invalid CSS' },
+                            { token: 'surface', hex: '#abc', usage: 'Background' },
+                            { token: 'text', hex: '#1234', usage: 'Translucent text' },
+                            { token: 'border', hex: '#11223344', usage: 'Translucent border' },
+                            { token: 'untrusted-property', hex: '#ffffff', usage: 'Unknown token' },
+                        ],
+                    }],
+                }],
+            },
+        });
+        const result = await probe();
+        assert.strictEqual(result.sampleCount, 1);
+        assert.strictEqual(result.sampleAccent, 'rgb(92, 45, 145)');
+        assert.strictEqual(result.sampleSurface, 'rgb(170, 187, 204)');
+        assert.ok(typeof result.sampleStyle === 'string' && !result.sampleStyle.includes('url(') && !result.sampleStyle.includes('untrusted-property'));
+        assert.ok(typeof result.sampleStyle === 'string' && result.sampleStyle.includes('--preview-text: #1234') && result.sampleStyle.includes('--preview-border: #11223344'));
     });
 
     async function post(message: object): Promise<void> {

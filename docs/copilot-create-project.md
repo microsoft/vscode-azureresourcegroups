@@ -201,8 +201,11 @@ Login answer.
 
 The plan agent writes `.azure/project-plan.md` (with `**Status**: Planning`) and opens the **Plan preview** view.
 Review the technical plan and its design colors, then **approve** it or submit feedback to revise it. You
-can adjust palette colors in the view. Planning does not generate UI mock-ups; the scaffold agent uses
-the plan's approved Design System & UI section as its visual contract. After feedback, the agent keeps the plan in
+can adjust palette colors in the view and see them applied immediately to a fixed sample showing
+text, a card, an accent badge, and primary/secondary actions. This color sample is always available
+when the plan has a palette; it is not a proposed layout for your app. Planning does not generate UI
+mock-ups; the scaffold agent uses the plan's approved Design System & UI section as its visual contract.
+After feedback, the agent keeps the plan in
 `Planning`, reruns its structural check, and reopens or refocuses the plan for another explicit approval.
 
 Older projects with `.azure/.preview-temp/` pages can still show their static UI previews. The webview
