@@ -488,6 +488,10 @@ asks VS Code to stop the request in the Chat view and opens a fresh chat with th
 If you reopen the old chat, check its permissions before sending another prompt. VS Code retains
 permissions on existing Agent Host sessions.
 
+A run belongs to the workspace that started it, and only one workspace can run Autopilot at a time. If
+that window closes or crashes mid-run, any open VS Code window restores the global chat permissions once
+the run's two-hour limit passes. The workspace restores its own Agent Host defaults the next time it opens.
+
 ---
 
 # Part 3 — UI surfaces reference

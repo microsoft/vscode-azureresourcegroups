@@ -38,6 +38,7 @@ suite('Copilot on Rails autopilot', () => {
         let autoApprove: unknown;
         let permissions: unknown;
         let workspaceConfiguration: unknown;
+        let workspaceWrites: number;
         let stop: (() => Promise<void>) | undefined;
 
         setup(() => {
@@ -60,6 +61,7 @@ suite('Copilot on Rails autopilot', () => {
             autoApprove = false;
             permissions = 'default';
             workspaceConfiguration = priorWorkspace;
+            workspaceWrites = 0;
             stop = undefined;
             calls.length = 0;
             vscode.workspace.getConfiguration = (section) => ({
@@ -77,6 +79,7 @@ suite('Copilot on Rails autopilot', () => {
                         case 'chat.defaultConfiguration':
                             assert.strictEqual(target, vscode.ConfigurationTarget.Workspace);
                             workspaceConfiguration = value;
+                            workspaceWrites++;
                             break;
                         case 'chat.permissions.default':
                             permissions = value;
@@ -161,6 +164,65 @@ suite('Copilot on Rails autopilot', () => {
             assert.deepStrictEqual(workspaceConfiguration, { mode: 'autopilot', approvals: 'allowAll' });
             await disableAutopilot();
             assert.strictEqual(workspaceConfiguration, undefined);
+        });
+
+        suite('run owned by another workspace', () => {
+            const otherWorkspace = 'file:///other-workspace';
+
+            /** Leaves global state as a run in another workspace would, with its settings still applied. */
+            async function startOtherWorkspaceRun(deadline: number): Promise<void> {
+                await context.globalState.update('copilotOnRails.autopilot.active', true);
+                await context.globalState.update('copilotOnRails.autopilot.workspace', otherWorkspace);
+                await context.globalState.update('copilotOnRails.autopilot.priorAutoApprove', false);
+                await context.globalState.update('copilotOnRails.autopilot.priorPermissionLevel', 'default');
+                await context.globalState.update('copilotOnRails.autopilot.deadline', deadline);
+                await context.globalState.update('copilotOnRails.autopilot.setupComplete', true);
+                autoApprove = true;
+                permissions = 'autopilot';
+            }
+
+            /** Activates this window and waits for its startup restore. */
+            async function activate(): Promise<void> {
+                registerAutopilot(context);
+                await disableAutopilot();
+            }
+
+            test('restores global permissions after a crash without touching this workspace', async () => {
+                await startOtherWorkspaceRun(Date.now() - 1);
+                await activate();
+                assert.strictEqual(autoApprove, false);
+                assert.strictEqual(permissions, 'default');
+                assert.deepStrictEqual(context.globalState.keys(), []);
+                assert.strictEqual(workspaceConfiguration, priorWorkspace);
+                assert.strictEqual(workspaceWrites, 0);
+            });
+
+            test('restores its own workspace defaults when it reopens after another window ended its run', async () => {
+                await context.workspaceState.update('copilotOnRails.autopilot.priorWorkspaceConfiguration', priorWorkspace);
+                workspaceConfiguration = getAutopilotAgentHostConfiguration(priorWorkspace);
+                await activate();
+                assert.strictEqual(workspaceConfiguration, priorWorkspace);
+                assert.deepStrictEqual(context.workspaceState.keys(), []);
+                assert.strictEqual(autoApprove, false);
+            });
+
+            test('leaves a live run alone, then restores global permissions at its deadline', async () => {
+                await startOtherWorkspaceRun(Date.now() + 200);
+                await activate();
+                assert.strictEqual(autoApprove, true);
+                assert.strictEqual(permissions, 'autopilot');
+                await assert.rejects(enableAutopilot(context), /already running in another workspace/);
+                assert.strictEqual(autoApprove, true);
+
+                const deadlinePassed = Date.now() + 2000;
+                while (context.globalState.get('copilotOnRails.autopilot.active') !== undefined && Date.now() < deadlinePassed) {
+                    await new Promise((resolve) => setTimeout(resolve, 50));
+                }
+                assert.strictEqual(autoApprove, false);
+                assert.strictEqual(permissions, 'default');
+                assert.deepStrictEqual(context.globalState.keys(), []);
+                assert.strictEqual(workspaceWrites, 0);
+            });
         });
     });
 });

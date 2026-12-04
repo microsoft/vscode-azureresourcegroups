@@ -42,6 +42,9 @@ const AGENT_HOST_CONFIGURATION_KEY = 'defaultConfiguration';
  */
 const MAX_RUN_DURATION_MS = 2 * 60 * 60 * 1000; // 2 hours
 
+/** Delay before retrying a restore that failed, so auto-approve isn't left on. */
+const RESTORE_RETRY_MS = 60 * 1000;
+
 /** Marker embedded in the chat query so agents can detect an autopilot run. */
 export const AUTOPILOT_QUERY_MARKER = '[AUTOPILOT MODE]';
 
@@ -71,11 +74,7 @@ let pendingTransition = Promise.resolve();
 let debugPlanApprovalRecorded = false;
 
 export function isAutopilotActive(): boolean {
-    if (!ownsAutopilotRun(ext.context) || ext.context.globalState.get<boolean>(STATE_ACTIVE) !== true
-        || ext.context.globalState.get<boolean>(STATE_SETUP_COMPLETE) === false) {
-        return false;
-    }
-    return Date.now() < (ext.context.globalState.get<number>(STATE_DEADLINE) ?? 0);
+    return ownsAutopilotRun(ext.context) && isLiveRun(ext.context);
 }
 
 function getAutopilotWorkspace(): string | undefined {
@@ -290,15 +289,13 @@ async function recordAutopilotDebugPlanApproval(): Promise<void> {
 export function enableAutopilot(context: AutopilotContext): Promise<void> {
     return runAutopilotTransition(async () => {
         extensionContext = context;
+        if (ownsAutopilotRun(context) && isLiveRun(context)) {
+            return;
+        }
+        // Ends an expired run from any workspace and restores this workspace's defaults from an earlier run.
+        await restoreAutopilot();
         if (!ownsAutopilotRun(context)) {
             throw new Error(vscode.l10n.t('Autopilot is already running in another workspace.'));
-        }
-        if (context.globalState.get<boolean>(STATE_ACTIVE) === true) {
-            if (context.globalState.get<boolean>(STATE_SETUP_COMPLETE) !== false
-                && Date.now() < (context.globalState.get<number>(STATE_DEADLINE) ?? 0)) {
-                return;
-            }
-            await restoreAutopilot();
         }
 
         const workspace = getAutopilotWorkspace();
@@ -349,6 +346,14 @@ export function disableAutopilot(): Promise<void> {
     return runAutopilotTransition(restoreAutopilot);
 }
 
+/**
+ * Restores what this window is responsible for, split by setting scope:
+ * - Global settings and run state: restored by the owner workspace, or by any window once the run's deadline has passed,
+ *   so a crashed run can't leave global auto-approve on until its workspace reopens.
+ * - This workspace's Agent Host defaults: restored whenever this window doesn't own a live run,
+ *   so the owner restores them when it reopens even if another window already ended the run.
+ * While another workspace's run is live, its global settings are left alone and a timer restores them at its deadline.
+ */
 async function restoreAutopilot(): Promise<void> {
     const context = extensionContext;
     if (!context) {
@@ -357,52 +362,46 @@ async function restoreAutopilot(): Promise<void> {
         return;
     }
 
-    if (!ownsAutopilotRun(context)) {
-        return;
-    }
+    const ownsRun = ownsAutopilotRun(context);
+    const hasRun = context.globalState.get<boolean>(STATE_ACTIVE) === true
+        || context.globalState.get<string>(STATE_AUTOPILOT_WORKSPACE) !== undefined;
+    const endsRun = hasRun && (ownsRun || isRunExpired(context));
 
-    const active = context.globalState.get<boolean>(STATE_ACTIVE) === true;
-    if (!active && context.globalState.get<string>(STATE_AUTOPILOT_WORKSPACE) === undefined) {
-        return;
-    }
-
-    if (active) {
+    // ---- Restore settings ----
+    if (endsRun) {
         await context.globalState.update(STATE_SETUP_COMPLETE, false);
-        const prior = context.globalState.get<unknown>(STATE_PRIOR_VALUE);
-        const priorPermission = context.globalState.get<unknown>(STATE_PRIOR_PERMISSION_LEVEL);
-        const priorWorkspace = context.workspaceState.get<unknown>(STATE_PRIOR_WORKSPACE_CONFIGURATION);
-        const priorGlobal = context.globalState.get<unknown>(LEGACY_PRIOR_GLOBAL_CONFIGURATION);
-        const config = getAgentHostConfiguration();
-        // A failed restore must not prevent the remaining permission settings from being restored.
-        const restores: (() => Thenable<void>)[] = [
-            () => setAutoApproveValue(prior ?? undefined),
-            () => setPermissionLevelValue(priorPermission ?? undefined),
-            ...(priorWorkspace !== undefined && config
-                ? [() => config.update(AGENT_HOST_CONFIGURATION_KEY, priorWorkspace ?? undefined, vscode.ConfigurationTarget.Workspace)] : []),
-            ...(priorGlobal !== undefined && config
-                ? [() => config.update(AGENT_HOST_CONFIGURATION_KEY, priorGlobal ?? undefined, vscode.ConfigurationTarget.Global)] : []),
-        ];
-        let restoreFailed = false;
-        for (const restore of restores) {
-            try {
-                await restore();
-            } catch {
-                restoreFailed = true;
-            }
-        }
-        if (restoreFailed) {
-            showStatusBarItem();
-            scheduleSafetyTimer(Date.now() + 60_000);
-            throw new Error(vscode.l10n.t('Could not fully restore chat permissions.'));
-        }
-        await context.globalState.update(STATE_ACTIVE, undefined);
     }
-    await context.globalState.update(STATE_AUTOPILOT_WORKSPACE, undefined);
-    await context.globalState.update(STATE_PRIOR_VALUE, undefined);
-    await context.globalState.update(STATE_PRIOR_PERMISSION_LEVEL, undefined);
-    await context.globalState.update(LEGACY_PRIOR_GLOBAL_CONFIGURATION, undefined);
-    await context.globalState.update(STATE_DEADLINE, undefined);
-    await context.globalState.update(STATE_SETUP_COMPLETE, undefined);
+    const restores = [
+        ...(endsRun ? getGlobalRestores(context) : []),
+        ...getWorkspaceRestores(context),
+    ];
+    // A failed restore must not prevent the remaining permission settings from being restored.
+    let restoreFailed = false;
+    for (const restore of restores) {
+        try {
+            await restore();
+        } catch {
+            restoreFailed = true;
+        }
+    }
+    if (restoreFailed) {
+        if (ownsRun) {
+            showStatusBarItem();
+        }
+        scheduleSafetyTimer(Date.now() + RESTORE_RETRY_MS);
+        throw new Error(vscode.l10n.t('Could not fully restore chat permissions.'));
+    }
+
+    // ---- Clear run state ----
+    if (endsRun) {
+        await context.globalState.update(STATE_ACTIVE, undefined);
+        await context.globalState.update(STATE_AUTOPILOT_WORKSPACE, undefined);
+        await context.globalState.update(STATE_PRIOR_VALUE, undefined);
+        await context.globalState.update(STATE_PRIOR_PERMISSION_LEVEL, undefined);
+        await context.globalState.update(LEGACY_PRIOR_GLOBAL_CONFIGURATION, undefined);
+        await context.globalState.update(STATE_DEADLINE, undefined);
+        await context.globalState.update(STATE_SETUP_COMPLETE, undefined);
+    }
     await context.workspaceState.update(STATE_PRIOR_WORKSPACE_CONFIGURATION, undefined);
     await context.workspaceState.update(STATE_DEBUG_APPROVAL_RECORDED, undefined);
 
@@ -411,6 +410,43 @@ async function restoreAutopilot(): Promise<void> {
     clearSafetyTimer();
     hideStatusBarItem();
     disposeCompletionWatcher();
+
+    // ---- Watch another workspace's live run ----
+    // Its window may close or crash before the deadline, so this window restores the global settings then.
+    if (!endsRun && context.globalState.get<boolean>(STATE_ACTIVE) === true) {
+        scheduleSafetyTimer(context.globalState.get<number>(STATE_DEADLINE) ?? 0);
+    }
+}
+
+function isRunExpired(context: AutopilotContext): boolean {
+    return Date.now() >= (context.globalState.get<number>(STATE_DEADLINE) ?? 0);
+}
+
+/** Restores the Global-scope settings captured when the run started. Returns none if the run never changed them. */
+function getGlobalRestores(context: AutopilotContext): (() => Thenable<void>)[] {
+    if (context.globalState.get<boolean>(STATE_ACTIVE) !== true) {
+        return [];
+    }
+    const prior = context.globalState.get<unknown>(STATE_PRIOR_VALUE);
+    const priorPermission = context.globalState.get<unknown>(STATE_PRIOR_PERMISSION_LEVEL);
+    const priorGlobal = context.globalState.get<unknown>(LEGACY_PRIOR_GLOBAL_CONFIGURATION);
+    const config = getAgentHostConfiguration();
+    return [
+        () => setAutoApproveValue(prior ?? undefined),
+        () => setPermissionLevelValue(priorPermission ?? undefined),
+        ...(priorGlobal !== undefined && config
+            ? [() => config.update(AGENT_HOST_CONFIGURATION_KEY, priorGlobal ?? undefined, vscode.ConfigurationTarget.Global)] : []),
+    ];
+}
+
+/** Restores this workspace's Agent Host defaults if a run in this workspace changed them. */
+function getWorkspaceRestores(context: AutopilotContext): (() => Thenable<void>)[] {
+    // `null` means the workspace had no value. `undefined` means no run changed it.
+    const priorWorkspace = context.workspaceState.get<unknown>(STATE_PRIOR_WORKSPACE_CONFIGURATION);
+    const config = getAgentHostConfiguration();
+    return priorWorkspace !== undefined && config
+        ? [() => config.update(AGENT_HOST_CONFIGURATION_KEY, priorWorkspace ?? undefined, vscode.ConfigurationTarget.Workspace)]
+        : [];
 }
 
 /**
@@ -440,10 +476,9 @@ function stopAutopilotFromStatusBar(): Promise<void> {
  * and reconciles any prior active run.
  *
  * If a previous session left autopilot active and the run is still within its
- * safety deadline (e.g. a window reload, or a second window opened mid-run), it
- * is **re-armed** so the chain keeps running unattended rather than being killed.
- * If the deadline has already elapsed (crash / abandoned run), auto-approve is
- * restored immediately as a security-first safety net.
+ * safety deadline (e.g. a window reload), it is **re-armed** so the chain keeps
+ * running unattended rather than being killed. Otherwise any leftover run state is
+ * restored: see {@link restoreAutopilot} for what each window restores and when.
  */
 export function registerAutopilot(context: AutopilotContext): void {
     extensionContext = context;
@@ -452,12 +487,16 @@ export function registerAutopilot(context: AutopilotContext): void {
         vscode.commands.registerCommand(DISABLE_AUTOPILOT_COMMAND, () => stopAutopilotFromStatusBar()),
     );
 
-    if (ownsAutopilotRun(context) && context.globalState.get<boolean>(STATE_ACTIVE) === true) {
-        const deadline = context.globalState.get<number>(STATE_DEADLINE) ?? 0;
-        if (Date.now() < deadline && context.globalState.get<boolean>(STATE_SETUP_COMPLETE) !== false) {
-            armAutopilot(deadline);
-        } else {
-            void disableAutopilot().catch(reportAutopilotCleanupError);
-        }
+    if (ownsAutopilotRun(context) && isLiveRun(context)) {
+        armAutopilot(context.globalState.get<number>(STATE_DEADLINE) ?? 0);
+    } else {
+        void disableAutopilot().catch(reportAutopilotCleanupError);
     }
+}
+
+/** Returns true while a run's settings are fully applied and its deadline hasn't passed. Doesn't check the owner. */
+function isLiveRun(context: AutopilotContext): boolean {
+    return context.globalState.get<boolean>(STATE_ACTIVE) === true
+        && context.globalState.get<boolean>(STATE_SETUP_COMPLETE) !== false
+        && !isRunExpired(context);
 }
