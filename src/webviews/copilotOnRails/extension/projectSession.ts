@@ -4,9 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
-import { azureDebugGenerateAgent, azureDebugPlanAgent, azureDeployAgent, azureProjectIntegrateAgent, azureProjectPlanAgent, azureProjectScaffoldAgent } from '../../../constants';
+import { azureBuilderDeployAgent, azureDebugGenerateAgent, azureDebugPlanAgent, azureDeployAgent, azureProjectIntegrateAgent, azureProjectPlanAgent, azureProjectScaffoldAgent } from '../../../constants';
 import { ext } from '../../../extensionVariables';
-import { APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB, DEBUG_PLAN_FILE_GLOB, INTEGRATION_PLAN_FILE_GLOB, PROJECT_PLAN_FILE_GLOB, REQUIREMENTS_FILE_GLOB } from '../../../tree/project/projectPlanFiles';
+import { APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB, BUILDER_MANIFEST_FILE_GLOB, DEBUG_PLAN_FILE_GLOB, INTEGRATION_PLAN_FILE_GLOB, PROJECT_PLAN_FILE_GLOB, REQUIREMENTS_FILE_GLOB } from '../../../tree/project/projectPlanFiles';
 
 /**
  * Single, extension-owned source of truth for where the user is in the
@@ -45,6 +45,11 @@ export interface CopilotSessionState {
     contextRefs: string[];
     /** The language model selected by the user on the landing page, threaded across all phases. */
     model?: string;
+    /**
+     * The alternate chat agent that drives {@link phase}, when it is not the phase's default agent
+     * (for example the App Service Builder deploy agent). Omitted for the default agent.
+     */
+    agent?: string;
 }
 
 /** The single workspaceState key holding {@link CopilotSessionState}. */
@@ -96,7 +101,24 @@ const AGENT_PHASE: Readonly<Record<string, ProjectPhase>> = {
     [azureDebugPlanAgent]: 'debug',
     [azureDebugGenerateAgent]: 'debug',
     [azureDeployAgent]: 'deploy',
+    [azureBuilderDeployAgent]: 'deploy',
 };
+
+/**
+ * Agents that replace a phase's default agent rather than continue it, so resuming that phase must
+ * reopen the same agent with its own artifacts.
+ */
+const ALTERNATE_PHASE_AGENTS: Readonly<Record<string, Omit<PhaseConfig, 'agent'>>> = {
+    [azureBuilderDeployAgent]: {
+        label: vscode.l10n.t('App Service Builder deployment'),
+        contextRefs: [BUILDER_MANIFEST_FILE_GLOB, APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB],
+    },
+};
+
+function alternateAgentConfig(state: Pick<CopilotSessionState, 'phase' | 'agent'>): Omit<PhaseConfig, 'agent'> | undefined {
+    const agent = state.agent;
+    return agent && AGENT_PHASE[agent] === state.phase ? ALTERNATE_PHASE_AGENTS[agent] : undefined;
+}
 
 /**
  * In-memory marker: set once any phase is launched in THIS window, and
@@ -130,15 +152,26 @@ async function writeSessionState(state: CopilotSessionState | undefined): Promis
  * of forward progress: called from every place that starts a phase agent, so an
  * interrupted run can later be resumed from the correct phase.
  */
-export async function recordPhase(phase: ProjectPhase): Promise<void> {
+export async function recordPhase(phase: ProjectPhase, agent?: string): Promise<void> {
     sessionActiveInWindow = true;
-    const prev = readSessionState();
-    await writeSessionState({
+    await writeSessionState(buildPhaseState(phase, agent, readSessionState()?.model));
+}
+
+/** Builds the session record for a phase launch; `agent` is kept only when it is that phase's alternate agent. */
+export function buildPhaseState(phase: ProjectPhase, agent: string | undefined, model: string | undefined): CopilotSessionState {
+    const alternate = alternateAgentConfig({ phase, agent });
+    return {
         phase,
         updatedAt: Date.now(),
-        contextRefs: PHASE_CONFIG[phase].contextRefs,
-        model: prev?.model,
-    });
+        contextRefs: alternate?.contextRefs ?? PHASE_CONFIG[phase].contextRefs,
+        model,
+        ...(alternate ? { agent } : {}),
+    };
+}
+
+/** Returns the phase a chat agent drives, if it is a tracked Copilot on Rails agent. */
+export function phaseForAgent(agentName: string): ProjectPhase | undefined {
+    return AGENT_PHASE[agentName];
 }
 
 /** Stores the user's model selection into the session so it persists across phases. */
@@ -159,9 +192,9 @@ export function getSessionModel(): string | undefined {
 
 /** Records a phase launch given the chat agent name. No-op for unknown agents. */
 export async function recordAgentLaunch(agentName: string): Promise<void> {
-    const phase = AGENT_PHASE[agentName];
+    const phase = phaseForAgent(agentName);
     if (phase) {
-        await recordPhase(phase);
+        await recordPhase(phase, agentName);
     }
 }
 
@@ -246,9 +279,14 @@ export function phaseLabel(phase: ProjectPhase): string {
     return PHASE_CONFIG[phase].label;
 }
 
-/** The chat agent (`mode`) that drives a phase — used when resuming it. */
-export function resumeAgentFor(phase: ProjectPhase): string {
-    return PHASE_CONFIG[phase].agent;
+/** Human-readable label for the recorded session, including an alternate agent such as App Service Builder. */
+export function sessionLabel(state: Pick<CopilotSessionState, 'phase' | 'agent'>): string {
+    return alternateAgentConfig(state)?.label ?? phaseLabel(state.phase);
+}
+
+/** The chat agent (`mode`) that drives the recorded phase — used when resuming it. */
+export function resumeAgentFor(state: Pick<CopilotSessionState, 'phase' | 'agent'>): string {
+    return alternateAgentConfig(state) && state.agent ? state.agent : PHASE_CONFIG[state.phase].agent;
 }
 
 /**
@@ -259,12 +297,15 @@ export function resumeAgentFor(phase: ProjectPhase): string {
  */
 export function buildResumePrompt(state: CopilotSessionState): string {
     const refs = state.contextRefs.map((r) => `\`${r}\``).join(', ');
-    const deployResumeInstruction = state.phase === 'deploy'
-        ? ' After the user confirms the App Onboard session should resume and its subscription is resolved, call `capture_deployment_inventory` with `phase: "baseline"` before running any command that can provision resources. Preserve the existing deploy-result inventory and merge later capture results into it.'
-        : '';
+    const isBuilderDeploy = state.phase === 'deploy' && resumeAgentFor(state) === azureBuilderDeployAgent;
+    const deployResumeInstruction = isBuilderDeploy
+        ? ' Reuse the existing `builder.yaml` and Builder session. Get my explicit approval again before any command that creates, deploys, or deletes a Builder app.'
+        : state.phase === 'deploy'
+            ? ' After the user confirms the App Onboard session should resume and its subscription is resolved, call `capture_deployment_inventory` with `phase: "baseline"` before running any command that can provision resources. Preserve the existing deploy-result inventory and merge later capture results into it.'
+            : '';
     return vscode.l10n.t(
         'Resume the {0} phase of this Copilot project. Read the existing project artifacts ({1}) to determine what has already been done, then continue from where it left off. Do NOT restart the project or re-gather information the artifacts already capture.{2}',
-        phaseLabel(state.phase),
+        sessionLabel(state),
         refs,
         deployResumeInstruction,
     );

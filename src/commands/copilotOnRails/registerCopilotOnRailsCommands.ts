@@ -3,12 +3,12 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IActionContext, registerCommand } from '@microsoft/vscode-azext-utils';
+import { IActionContext, IAzureQuickPickItem, registerCommand } from '@microsoft/vscode-azext-utils';
 import { l10n } from 'vscode';
 import { azureDebugPlanAgent, azureProjectId } from '../../constants';
 import { ext } from '../../extensionVariables';
 import { CopilotOnRailsContext } from '../../utils/copilotOnRails/CopilotOnRailsContext';
-import { callWithDiagnosticsAndTelemetryHandling, corId } from '../../utils/copilotOnRails/telemetryUtils';
+import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from '../../utils/copilotOnRails/telemetryUtils';
 import { createProjectWithCopilot } from '../../webviews/copilotOnRails/extension/createProjectWithCopilot';
 import { openDeploymentPlanViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeploymentPlanView';
 import { openDeployResultViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeployResultView';
@@ -103,11 +103,67 @@ export function startAzureDebugGenerateCommand(context: CopilotOnRailsContext): 
     });
 }
 
-export async function startDeploymentCommand(context: CopilotOnRailsContext, prompt?: string): Promise<void> {
+export const defaultAzureDeploymentPrompt = 'Onboard and deploy this project to Azure using the complete `azure-app-onboard` pipeline. Analyze readiness, plan the Azure architecture and cost, generate validated infrastructure, deploy every service, and verify the live application.';
+
+export const defaultBuilderDeploymentPrompt = 'Deploy this project with Azure App Service Builder (preview). Decide whether the project is a supported Builder scenario, write and validate `builder.yaml`, get my explicit approval before changing anything in Azure, deploy the local source with the Builder CLI, verify the live app, and record the result. If the project is not a supported Builder scenario, explain why and offer the full Azure deployment instead.';
+
+/** The deployment pipeline the deploy phase runs. */
+export type DeploymentTarget = 'azure' | 'builder';
+
+export function isDeploymentTarget(value: unknown): value is DeploymentTarget {
+    return value === 'azure' || value === 'builder';
+}
+
+export async function pickDeploymentTarget(context: CopilotOnRailsContext): Promise<DeploymentTarget> {
+    const picks: (IAzureQuickPickItem<DeploymentTarget>)[] = [
+        {
+            label: l10n.t('Azure (full pipeline)'),
+            description: l10n.t('Recommended'),
+            detail: l10n.t('Plans services, SKUs, quota, and cost, generates Bicep or Terraform, then provisions and deploys every service.'),
+            data: 'azure',
+        },
+        {
+            label: l10n.t('App Service Builder (preview)'),
+            detail: l10n.t('Writes a builder.yaml and deploys your code to a single Builder app. No infrastructure files. Dev/test only, West US 2.'),
+            data: 'builder',
+        },
+    ];
+    const pick = await context.ui.showQuickPick(picks, {
+        placeHolder: l10n.t('How do you want to deploy this project?'),
+        stepName: 'deploymentTarget',
+        suppressPersistence: true,
+    });
+    return pick.data;
+}
+
+/**
+ * Starts the deploy phase. `prompt` is the Azure pipeline hand-off prompt that callers pass via
+ * `executeCommand`; tree items may pass a node instead, so only strings are honored. When `target`
+ * is omitted the user picks the pipeline; cancelling the pick throws `UserCancelledError`.
+ */
+export async function startDeploymentCommand(context: CopilotOnRailsContext, prompt?: unknown, target?: unknown): Promise<void> {
+    const deploymentTarget = isDeploymentTarget(target) ? target : await pickDeploymentTarget(context);
+    setCorProp(context, 'deploymentTarget', deploymentTarget);
+
+    if (deploymentTarget === 'builder') {
+        await openChatWithAgent(
+            context,
+            copilotOnRailsCustomAgents.azureBuilderDeployCustomAgent,
+            defaultBuilderDeploymentPrompt,
+            {
+                stage: 2,
+                title: l10n.t('Preparing App Service Builder deployment…'),
+                message: l10n.t('Copilot is checking whether your project fits App Service Builder.'),
+                showNeedHelp: true,
+            },
+        );
+        return;
+    }
+
     await openChatWithAgent(
         context,
         copilotOnRailsCustomAgents.azureDeployCustomAgent,
-        prompt ?? 'Onboard and deploy this project to Azure using the complete `azure-app-onboard` pipeline. Analyze readiness, plan the Azure architecture and cost, generate validated infrastructure, deploy every service, and verify the live application.',
+        typeof prompt === 'string' && prompt.length > 0 ? prompt : defaultAzureDeploymentPrompt,
         {
             stage: 2,
             title: l10n.t('Preparing deployment…'),

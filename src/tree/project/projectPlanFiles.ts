@@ -38,6 +38,8 @@ export const PREPARE_PLAN_SESSION_FILE_GLOB = '.copilot-azure/sessions/*/prepare
 export const PREPARE_PLAN_FILE_GLOBS = [PREPARE_PLAN_FILE_GLOB, PREPARE_PLAN_SESSION_FILE_GLOB] as const;
 export const APP_ONBOARD_ACTIVE_SESSION_FILE_GLOB = '.copilot-azure/sessions/active-session.json';
 export const APP_ONBOARD_CONTEXT_FILE_GLOB = '.copilot-azure/sessions/*/context.json';
+/** The App Service Builder manifest the `azure-builder-deploy` agent writes at the workspace root. */
+export const BUILDER_MANIFEST_FILE_GLOB = 'builder.yaml';
 
 /**
  * The deploy phase's result artifact. The App Onboard session protocol writes it

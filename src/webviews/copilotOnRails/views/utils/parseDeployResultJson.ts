@@ -231,6 +231,17 @@ function pickPrimaryEndpoint(endpoints: DeployResultEndpoint[]): DeployResultEnd
     return undefined;
 }
 
+/** Display labels for ARM resource types whose last segment doesn't title-case into something readable. */
+const ARM_TYPE_LABELS: ReadonlyMap<string, string> = new Map([
+    ['builderapps', 'App Service Builder app'],
+]);
+
+/** Turn an ARM type (`Microsoft.Web/builderApps`) or its last segment into a display label. */
+function armTypeLabel(rawType: string): string {
+    const segment = rawType.split('/').pop() ?? rawType;
+    return ARM_TYPE_LABELS.get(segment.toLowerCase()) ?? titleCase(segment);
+}
+
 /** Extract the resource name and provider type from a full ARM resource ID. */
 function readResourceFromId(resourceId: string): DeployResultResource | undefined {
     const name = resourceId.split('/').filter(Boolean).pop();
@@ -238,7 +249,7 @@ function readResourceFromId(resourceId: string): DeployResultResource | undefine
         return undefined;
     }
     const providerMatch = /\/providers\/[^/]+\/([^/]+)\//i.exec(resourceId);
-    const type = providerMatch ? titleCase(providerMatch[1]) : 'Resource';
+    const type = providerMatch ? armTypeLabel(providerMatch[1]) : 'Resource';
     return { type, name };
 }
 
@@ -262,7 +273,7 @@ function readCreatedResources(value: unknown): DeployResultResource[] {
         const classification = readString(entry.classification);
         const provisioningState = readString(entry.provisioningState);
         resources.push({
-            type: rawType ? titleCase(rawType.split('/').pop() ?? rawType) : (fromId?.type ?? 'Resource'),
+            type: rawType ? armTypeLabel(rawType) : (fromId?.type ?? 'Resource'),
             name,
             status: [classification, provisioningState].filter(Boolean).join(' · ') || undefined,
         });
@@ -303,7 +314,7 @@ function readResources(plan: Json): DeployResultResource[] {
             const fromId = readResourceFromId(resourceId);
             const type = readString(entry.type);
             resources.push({
-                type: type.length > 0 ? titleCase(type.split('/').pop() ?? type) : (fromId?.type ?? 'Resource'),
+                type: type.length > 0 ? armTypeLabel(type) : (fromId?.type ?? 'Resource'),
                 name: fromId?.name ?? resourceId,
                 status: readString(entry.status) || undefined,
                 error: readString(entry.error) || undefined,
@@ -379,7 +390,7 @@ function readInventoryResourceLists(value: unknown): { cleanup: DeployResultClea
                     ? `az resource delete --name ${shellQuote(name)} --resource-group ${shellQuote(resourceGroup)} --resource-type ${shellQuote(rawType)}`
                     : '');
         const item: DeployResultCleanupResource = {
-            type: rawType ? titleCase(rawType.split('/').pop() ?? rawType) : (fromId?.type ?? 'Resource'),
+            type: rawType ? armTypeLabel(rawType) : (fromId?.type ?? 'Resource'),
             name,
             id: resourceId || undefined,
             resourceGroup,
@@ -563,6 +574,78 @@ function buildCleanupCommand(resourceGroupName: string): string {
     return resourceGroupName.length > 0 ? `az group delete -n ${resourceGroupName} --yes --no-wait` : '';
 }
 
+const BUILDER_APP_TYPE = 'microsoft.web/builderapps';
+const BUILDER_APP_ID_PATTERN = /^\/subscriptions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/resourceGroups\/([-\w.()]{1,90})\/providers\/Microsoft\.Web\/builderApps\/([A-Za-z0-9][A-Za-z0-9-]{0,62})$/i;
+
+/** Every ARM resource ID the artifact reports, from any supported layout. */
+function readCandidateResourceIds(plan: Json): string[] {
+    const ids: string[] = [];
+    for (const list of [plan.resourceResults, plan.createdResources]) {
+        if (Array.isArray(list)) {
+            for (const entry of list) {
+                if (isJsonObject(entry)) {
+                    ids.push(readString(entry.resourceId) || readString(entry.id));
+                }
+            }
+        }
+    }
+    ids.push(...readStringArray(plan.resourceIds));
+    return ids.filter(id => id.length > 0);
+}
+
+/**
+ * IDs of Builder apps this deployment created. Only `createdResources[]` entries classified as
+ * `expected` count: `resourceResults[]` also lists an existing app the user chose to reuse, and
+ * deleting that would remove something this session never created.
+ */
+function readCreatedBuilderAppIds(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+    return value
+        .filter(isJsonObject)
+        .filter(entry => readString(entry.classification).toLowerCase() === 'expected')
+        .map(entry => readString(entry.resourceId) || readString(entry.id))
+        .filter(id => id.length > 0);
+}
+
+/**
+ * True when the artifact was written by the App Service Builder deploy path: it declares the
+ * `appServiceBuilder` target or reports a `Microsoft.Web/builderApps` resource.
+ */
+function isBuilderDeployment(plan: Json, candidateIds: readonly string[]): boolean {
+    if (readString(plan.deploymentTarget).toLowerCase() === 'appservicebuilder') {
+        return true;
+    }
+    const types = [plan.resourceResults, plan.createdResources]
+        .flatMap(list => Array.isArray(list) ? list.filter(isJsonObject).map(entry => readString(entry.type).toLowerCase()) : []);
+    return types.includes(BUILDER_APP_TYPE) || candidateIds.some(id => /\/providers\/microsoft\.web\/builderapps\//i.test(id));
+}
+
+/**
+ * The Builder app cleanup deletes only the app, never the resource group: the Builder path deploys
+ * into a group the user may already own. The command is derived only from a strictly validated
+ * `Microsoft.Web/builderApps` ID that matches the artifact's subscription and resource group, so an
+ * LLM-authored artifact cannot steer it at another resource. No valid ID means no command.
+ */
+function buildBuilderCleanupCommand(candidateIds: readonly string[], subscriptionId: string, resourceGroupName: string): string {
+    if (subscriptionId.length === 0 || resourceGroupName.length === 0) {
+        return '';
+    }
+    for (const id of candidateIds) {
+        const match = BUILDER_APP_ID_PATTERN.exec(id);
+        if (!match) {
+            continue;
+        }
+        const [, idSubscription, idResourceGroup, appName] = match;
+        if (idSubscription.toLowerCase() !== subscriptionId.toLowerCase() || idResourceGroup.toLowerCase() !== resourceGroupName.toLowerCase()) {
+            continue;
+        }
+        return `builder app delete --name ${shellQuote(appName)} --subscription ${shellQuote(idSubscription)} --resource-group ${shellQuote(idResourceGroup)}`;
+    }
+    return '';
+}
+
 /**
  * Parse the raw text of a `deploy-result.json` artifact into the view model.
  * Throws only when the text is not valid JSON; every other inconsistency is
@@ -587,6 +670,11 @@ export function parseDeployResultJson(content: string): DeployResultData {
     const { cleanup, review } = inventoryUnverified
         ? { cleanup: [], review: [] }
         : readInventoryResourceLists(plan.createdResources);
+
+    const candidateIds = readCandidateResourceIds(plan);
+    const cleanupCommand = isBuilderDeployment(plan, candidateIds)
+        ? buildBuilderCleanupCommand(inventoryUnverified ? [] : readCreatedBuilderAppIds(plan.createdResources), subscriptionId, resourceGroupName)
+        : buildCleanupCommand(resourceGroupName);
 
     return {
         status: readStatus(plan.status),
@@ -615,7 +703,7 @@ export function parseDeployResultJson(content: string): DeployResultData {
         orphanedResourceGroups: readOrphanedResourceGroups(plan.orphanedResourceGroups),
         warnings: readStringArray(plan.warnings),
 
-        cleanupCommand: buildCleanupCommand(resourceGroupName),
+        cleanupCommand,
         resourcesToCleanup: cleanup,
         resourcesToReview: review,
         ...(inventoryUnverified

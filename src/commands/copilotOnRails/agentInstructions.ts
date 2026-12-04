@@ -16,6 +16,7 @@ export const copilotOnRailsCustomAgents = {
     azureDebugPlanCustomAgent: 'azure-debug-plan',
     azureDebugGenerateCustomAgent: 'azure-debug-generate',
     azureDeployCustomAgent: 'azure-deploy',
+    azureBuilderDeployCustomAgent: 'azure-builder-deploy',
 } as const;
 
 /** Folder (relative to the workspace root) where instruction folders are downloaded. */
@@ -36,6 +37,7 @@ const agentInstructionFolders: string[] = [
     'azure-project-scaffold',
     'azure-project-integrate',
     'azure-deploy',
+    'azure-builder-deploy',
     'shared-references',
 ];
 

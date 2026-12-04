@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import { copilotOnRailsCommandIds } from '../../../commands/copilotOnRails/registerCopilotOnRailsCommands';
 import { getProjectPlanFiles, type ProjectPlanFilesWatcher } from '../../../tree/project/projectPlanFiles';
-import { clearSession, onDidChangeSession, phaseLabel, readSessionState, shouldOfferResume } from './projectSession';
+import { clearSession, onDidChangeSession, readSessionState, sessionLabel, shouldOfferResume } from './projectSession';
 
 let statusBarItem: vscode.StatusBarItem | undefined;
 
@@ -60,7 +60,7 @@ function updateStatusBar(): void {
     const state = readSessionState();
     if (shouldOfferResume(state)) {
         statusBarItem.text = `$(debug-continue) ${vscode.l10n.t('Resume project setup')}`;
-        statusBarItem.tooltip = vscode.l10n.t('Resume your in-progress Copilot project: {0}', phaseLabel(state.phase));
+        statusBarItem.tooltip = vscode.l10n.t('Resume your in-progress Copilot project: {0}', sessionLabel(state));
         statusBarItem.show();
     } else {
         statusBarItem.hide();
@@ -79,7 +79,7 @@ async function promptToResumeOnActivation(): Promise<void> {
     const resume = vscode.l10n.t('Resume');
     const notNow = vscode.l10n.t('Not now');
     const choice = await vscode.window.showInformationMessage(
-        vscode.l10n.t('You have an in-progress Copilot project ({0}). Would you like to resume?', phaseLabel(state.phase)),
+        vscode.l10n.t('You have an in-progress Copilot project ({0}). Would you like to resume?', sessionLabel(state)),
         resume,
         notNow,
     );

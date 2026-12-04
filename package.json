@@ -56,6 +56,9 @@
             },
             {
                 "path": "resources/agents/azure-deploy.agent.md"
+            },
+            {
+                "path": "resources/agents/azure-builder-deploy.agent.md"
             }
         ],
         "terminal": {
@@ -337,6 +340,11 @@
             {
                 "command": "copilotOnRails.openDeployResultView",
                 "title": "%copilotOnRails.openDeployResultView%",
+                "category": "Azure"
+            },
+            {
+                "command": "copilotOnRails.startDeployment",
+                "title": "%copilotOnRails.startDeployment%",
                 "category": "Azure"
             },
             {

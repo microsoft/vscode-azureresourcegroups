@@ -7,7 +7,7 @@ import { callWithTelemetryAndErrorHandling, type IActionContext } from "@microso
 import * as vscode from "vscode";
 import { ViewColumn } from "vscode";
 import { buildChatOpenOptions, ensureCopilotChatReady } from "../../../../commands/copilotOnRails/openChatWithAgent";
-import { copilotOnRailsCommandIds } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
+import { copilotOnRailsCommandIds, pickDeploymentTarget } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
 import { azureDebugGenerateAgent } from "../../../../constants";
 import { ext } from "../../../../extensionVariables";
 import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from "../../../../utils/copilotOnRails/telemetryUtils";
@@ -69,12 +69,16 @@ export class LocalDevNextStepsViewController extends CopilotOnRailsWebviewContro
                             message: vscode.l10n.t('Copilot is executing the generated API test collection. For progress please view the Copilot chat.'),
                         });
                         return;
-                    case 'deploy':
+                    case 'deploy': {
+                        // Pick before disposing so cancelling leaves this view open.
+                        const target = await pickDeploymentTarget(corContext);
                         this.panel.dispose();
                         await vscode.commands.executeCommand(
                             copilotOnRailsCommandIds.startDeployment,
                             vscode.l10n.t('The local development environment is set up and verified. Now onboard and deploy the project using the complete Azure App Onboard pipeline.'),
+                            target,
                         );
+                    }
                         return;
                 }
             });
