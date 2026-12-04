@@ -189,6 +189,10 @@ suite('Scaffold plan view in a browser', () => {
             isJsonObject(message) && message.command === 'persistPaletteColors'
             && Array.isArray(message.changes) && message.changes.some(change =>
                 isJsonObject(change) && change.token === 'primary' && change.hex === '#abcdef')));
+
+        await post({ command: 'setPlanData', data: plan });
+        const refreshed = await probe();
+        assert.strictEqual(refreshed.samplePrimary, 'rgb(18, 52, 86)');
     });
 
     test('retains legacy previews and clears stale generation status when they reappear', async () => {

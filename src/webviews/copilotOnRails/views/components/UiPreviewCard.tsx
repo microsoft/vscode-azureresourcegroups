@@ -24,8 +24,7 @@ interface UiPreviewCardProps {
     /**
      * Called when the user picks a new hex for a palette token via the color
      * selector. The parent persists the new hex into the plan's palette so the
-     * swatch and the eventual scaffold reflect it. The live preview is recolored
-     * instantly inside this component (no feedback round-trip).
+     * swatch, sample, and eventual scaffold reflect it.
      */
     onPaletteChange: (token: string, originalHex: string, newHex: string) => void;
     /**
@@ -44,10 +43,6 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
     const styleDirection = useMemo(() => extractKeyValue(section, 'Style Direction'), [section]);
 
     const [activePageIdx, setActivePageIdx] = useState(0);
-    // Live CSS-variable overrides keyed by `--color-*` name. Applied to the
-    // iframe HTML on every render so a hex pick recolors the preview instantly.
-    const [overrides, setOverrides] = useState<Record<string, string>>({});
-
     const hasPages = previewPages.length > 0;
 
     const activePage: PreviewPage | undefined = hasPages
@@ -71,31 +66,25 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
 
     const sampleStyle: CSSProperties & Record<string, string> = {};
     for (const token of ['primary', 'accent', 'surface', 'text', 'muted', 'border', 'on-primary', 'on-accent']) {
-        const value = overrides[`--color-${token}`] ?? baseOverrides[`--color-${token}`];
+        const value = baseOverrides[`--color-${token}`];
         if (value && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) {
             sampleStyle[`--preview-${token}`] = value;
         }
     }
 
-    // Re-render the page HTML with the plan palette plus the user's live picks
-    // inlined as a trailing `:root { … }` block so the iframe recolors the moment
-    // a hex is picked — no regeneration, no feedback round-trip.
+    // The parent updates the plan palette immediately, including after a refresh.
     const displayedHtml = useMemo(
         () => (activePage?.html
-            ? preparePreviewHtml(activePage.html, activePage.themeCss, previewPages.map(page => page.slug), { ...baseOverrides, ...overrides })
+            ? preparePreviewHtml(activePage.html, activePage.themeCss, previewPages.map(page => page.slug), baseOverrides)
             : undefined),
-        [activePage?.html, activePage?.themeCss, previewPages, baseOverrides, overrides],
+        [activePage?.html, activePage?.themeCss, previewPages, baseOverrides],
     );
 
     if (palette.length === 0 && !hasPages) {
         return null;
     }
 
-    // Picking a hex recolors the iframe instantly via a CSS-variable override
-    // and bubbles the new value up so the parent persists it into the plan.
     const handleColorPick = (entry: PaletteEntry, newHex: string): void => {
-        const cssVar = cssVarForToken(entry.token);
-        setOverrides(prev => ({ ...prev, [cssVar]: newHex }));
         onPaletteChange(entry.token, entry.hex, newHex);
     };
 
@@ -196,8 +185,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                     <p className='uiPreviewCard__paletteHint'>Color sample only, not your app's layout.</p>
                     <ul className='uiPreviewCard__paletteList'>
                         {palette.map((entry) => {
-                            const cssVar = cssVarForToken(entry.token);
-                            const currentHex = overrides[cssVar] ?? entry.hex;
+                            const currentHex = entry.hex;
                             const inputId = `palette-${entry.token.replace(/[^a-z0-9]+/gi, '-')}`;
                             const label = friendlyToken(entry.token);
                             return (
