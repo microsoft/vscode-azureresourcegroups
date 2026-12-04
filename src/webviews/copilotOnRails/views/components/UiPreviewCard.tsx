@@ -160,7 +160,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                     <p className='uiPreviewCard__paletteHint'>Pick a color to update the plan and sample instantly.</p>
                     <div className='uiPreviewCard__colorSample' role='group' aria-label='Color palette sample'>
                         <span className='uiPreviewCard__sampleLabel'>Palette preview</span>
-                        <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches'>
+                        <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches' tabIndex={0}>
                             {palette.map((entry, index) => {
                                 const color = safeSampleHex(entry.hex);
                                 const role = describeColorRole(plainToken(entry.token));
@@ -171,7 +171,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                                         style={{
                                             backgroundColor: color,
                                             color: readableTextColor(color),
-                                            zIndex: palette.length - index,
+                                            zIndex: index + 1,
                                         }}
                                         aria-label={`${role.label}: ${color.toUpperCase()}`}
                                     >
@@ -188,8 +188,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                             const inputId = `palette-${entry.token.replace(/[^a-z0-9]+/gi, '-')}`;
                             const token = plainToken(entry.token);
                             const role = describeColorRole(token);
-                            const planUsage = entry.usage?.trim();
-                            const usage = planUsage && planUsage.toLowerCase() !== role.label.toLowerCase() ? planUsage : role.usage;
+                            const usage = role.usage;
                             return (
                                 <li key={entry.token} className='uiPreviewCard__paletteItem'>
                                     <input

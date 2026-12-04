@@ -32,12 +32,12 @@ suite('Scaffold plan view in a browser', () => {
                     { type: 'keyValue', key: 'Style Direction', value: 'A clean workspace' },
                     {
                         type: 'colorPalette', entries: [
-                            { token: 'primary', hex: '#123456', usage: 'Actions' },
-                            { token: 'accent', hex: '#654321', usage: 'Highlights' },
-                            { token: 'surface', hex: '#fafafa', usage: 'Background' },
-                            { token: 'text', hex: '#111111', usage: 'Body text' },
+                            { token: 'primary', hex: '#123456', usage: 'Warm coral — main buttons' },
+                            { token: 'accent', hex: '#654321', usage: 'Soft violet — badges' },
+                            { token: 'surface', hex: '#fafafa', usage: 'Warm off-white background' },
+                            { token: 'text', hex: '#111111', usage: 'Warm dark body text' },
                             { token: '`muted`', hex: '#555555', usage: '' },
-                            { token: 'border', hex: '#dddddd', usage: 'Dividers' },
+                            { token: 'border', hex: '#dddddd', usage: 'Pale grey dividers' },
                         ],
                     },
                 ],
@@ -113,6 +113,11 @@ suite('Scaffold plan view in a browser', () => {
                                     .map(element => getComputedStyle(element).color),
                                 sampleSwatchStyles: [...document.querySelectorAll('.uiPreviewCard__sampleSwatch')]
                                     .map(element => element.getAttribute('style')),
+                                sampleSwatchGeometry: [...document.querySelectorAll('.uiPreviewCard__sampleSwatch')]
+                                    .map(element => {
+                                        const rect = element.getBoundingClientRect();
+                                        return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+                                    }),
                                 paletteLabels: [...document.querySelectorAll('.uiPreviewCard__paletteText')].map(element => element.textContent),
                                 approveDisabled: [...document.querySelectorAll('button')]
                                     .find(button => button.textContent.includes('Approve Plan'))?.disabled,
@@ -190,19 +195,28 @@ suite('Scaffold plan view in a browser', () => {
             'rgb(255, 255, 255)',
             'rgb(0, 0, 0)',
         ]);
+        assert.ok(Array.isArray(result.sampleSwatchGeometry));
+        const [first, second] = result.sampleSwatchGeometry;
+        assert.ok(isJsonObject(first) && isJsonObject(second));
+        assert.ok(typeof first.height === 'number' && typeof first.width === 'number' && first.height > first.width);
+        assert.ok(typeof first.left === 'number' && typeof second.left === 'number');
+        assert.ok(second.left > first.left && second.left < first.left + first.width);
+        assert.strictEqual(second.top, first.top);
         assert.deepStrictEqual(result.paletteLabels, [
-            'Primary actionsActionsprimary · #123456',
+            'Primary actionsMain buttons, links, and active itemsprimary · #123456',
             'HighlightsBadges, tags, and highlighted detailsaccent · #654321',
             'BackgroundPage and card backgroundssurface · #FAFAFA',
-            'TextBody texttext · #111111',
+            'TextHeadings and body texttext · #111111',
             'Secondary textCaptions, hints, and timestampsmuted · #555555',
-            'BordersDividersborder · #DDDDDD',
+            'BordersDividers, outlines, and card edgesborder · #DDDDDD',
         ]);
         assert.strictEqual(result.feedbackPresent, true);
 
         const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });
         assert.ok(Array.isArray(updated.sampleSwatchColors));
         assert.strictEqual(updated.sampleSwatchColors[0], 'rgb(171, 205, 239)');
+        assert.ok(Array.isArray(updated.paletteLabels));
+        assert.strictEqual(updated.paletteLabels[0], 'Primary actionsMain buttons, links, and active itemsprimary · #ABCDEF');
         assert.ok(Array.isArray(updated.posted) && updated.posted.some(message =>
             isJsonObject(message) && message.command === 'persistPaletteColors'
             && Array.isArray(message.changes) && message.changes.some(change =>

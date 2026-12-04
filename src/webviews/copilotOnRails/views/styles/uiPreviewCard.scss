@@ -245,28 +245,39 @@
     .uiPreviewCard__sampleSwatches {
         list-style: none;
         display: flex;
-        flex-direction: column;
-        align-items: center;
-        width: min(100%, 440px);
-        margin: 0 auto;
-        padding: 0 12px 10px;
+        justify-content: safe center;
+        box-sizing: border-box;
+        width: 100%;
+        margin: 0;
+        padding: 4px 12px 12px;
+        overflow-x: auto;
+
+        &:focus-visible {
+            outline: 2px solid var(--vscode-focusBorder);
+            outline-offset: 2px;
+        }
     }
 
     .uiPreviewCard__sampleSwatch {
         display: flex;
         align-items: flex-start;
         box-sizing: border-box;
-        width: 100%;
-        min-height: 62px;
-        margin-top: -18px;
-        padding: 15px 26px 12px;
+        flex: 0 0 96px;
+        height: 240px;
+        margin-left: -14px;
+        padding: 36px 10px 12px;
         border: 1px solid rgba(0, 0, 0, 0.12);
         border-radius: 999px;
-        box-shadow: 0 5px 12px rgba(0, 0, 0, 0.18);
+        box-shadow: 3px 4px 12px rgba(0, 0, 0, 0.18);
         font-family: var(--vscode-editor-font-family, monospace);
         font-size: 0.76em;
         font-weight: 600;
         letter-spacing: 0.025em;
+        white-space: nowrap;
+
+        &:first-child {
+            margin-left: 0;
+        }
     }
 
     .uiPreviewCard__paletteItem {

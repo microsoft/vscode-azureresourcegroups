@@ -202,9 +202,9 @@ Login answer.
 The plan agent writes `.azure/project-plan.md` (with `**Status**: Planning`) and opens the **Plan preview** view.
 Review the technical plan and its design colors, then **approve** it or submit feedback to revise it. You
 can adjust palette colors in the view and see them applied immediately to a fixed sample showing
-rounded, overlapping color swatches with hex labels. Each editable color is labeled by what it affects
+vertical, overlapping color swatches with hex labels. Each editable color is labeled by what it affects
 (for example, **Primary actions**, **Background**, or **Secondary text**) with a short usage description
-and its plan token. This color sample is always available
+of its role and its plan token, independent of the selected shade. This color sample is always available
 when the plan has a palette; it is not a proposed layout for your app. Planning does not generate UI
 mock-ups; the scaffold agent uses the plan's approved Design System & UI section as its visual contract.
 After feedback, the agent keeps the plan in

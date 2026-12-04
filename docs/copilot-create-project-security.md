@@ -72,7 +72,7 @@ Cloud Shell endpoint policy. Preserve loopback preview servers and remote port-f
 ### Static UI previews
 
 The built-in color sample uses fixed React markup, not workspace HTML. Apply palette values only to
-the sample's allowlisted color custom properties, accepting only 3-, 4-, 6- or 8-digit hex colors.
+the swatches' background colors, accepting only 3-, 4-, 6- or 8-digit hex colors.
 Do not pass arbitrary CSS, URLs, or artifact-supplied property names into the host document's styles.
 
 The preview reader transports `.azure/.preview-temp/*.html` and `theme.css` as untrusted text.
