@@ -175,21 +175,26 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         if (confirmedAutopilot) {
             await this.recordAutopilotMode();
         }
-        if (confirmedAutopilot) {
-            await enableAutopilot(ext.context);
-        } else {
-            await this.ensureRequestBudget();
-        }
 
-        const baseQuery = vscode.l10n.t('I approve the plan.');
-        if (!(await launchAgentChat(context, azureProjectScaffoldAgent, confirmedAutopilot ? `${AUTOPILOT_QUERY_MARKER} ${baseQuery}` : baseQuery))) {
+        let launched = false;
+        try {
             if (confirmedAutopilot) {
-                await disableAutopilot();
+                await enableAutopilot(ext.context);
+            } else {
+                await this.ensureRequestBudget();
             }
-            // Undo the approval because scaffolding did not start, leaving the plan ready to retry.
-            if (planBeforeApproval !== undefined && this.sourceFileUri) {
+
+            const baseQuery = vscode.l10n.t('I approve the plan.');
+            launched = await launchAgentChat(context, azureProjectScaffoldAgent, confirmedAutopilot ? `${AUTOPILOT_QUERY_MARKER} ${baseQuery}` : baseQuery);
+        } finally {
+            if (!launched && planBeforeApproval !== undefined && this.sourceFileUri) {
                 await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(planBeforeApproval, 'utf-8'));
                 this.onSelfWrite?.(planBeforeApproval);
+            }
+        }
+        if (!launched) {
+            if (confirmedAutopilot) {
+                await disableAutopilot();
             }
             setCorProp(context, approvalOutcomeKey, 'launchFailed');
             return false;
