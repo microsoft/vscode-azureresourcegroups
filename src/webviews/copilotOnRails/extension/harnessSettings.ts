@@ -44,7 +44,20 @@ export async function setCopilotCliAutoModelEnabled(enabled: boolean): Promise<v
         return;
     }
     const { prefix, key } = CLI_AUTO_MODEL_SETTING;
-    if (workspace.getConfiguration(prefix, folder.uri).inspect(key)) {
-        await settingUtils.updateWorkspaceSetting(key, enabled, folder.uri.fsPath, prefix, ConfigurationTarget.Workspace);
+    if (!isCopilotCliAutoModelSettingRegistered()) {
+        return;
     }
+    try {
+        await settingUtils.updateWorkspaceSetting(key, enabled, folder.uri.fsPath, prefix, ConfigurationTarget.Workspace);
+    } catch {
+        // Best effort: Copilot Chat can unregister this internal setting at any time.
+    }
+}
+
+/**
+ * `inspect` returns an object even for unknown keys, so only a contributed default proves the setting is registered.
+ */
+export function isCopilotCliAutoModelSettingRegistered(): boolean {
+    const { prefix, key } = CLI_AUTO_MODEL_SETTING;
+    return workspace.getConfiguration(prefix).inspect(key)?.defaultValue !== undefined;
 }

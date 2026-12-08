@@ -10,7 +10,7 @@ import { buildAgentChatModeOptions, buildAgentChatOpenOptions, buildChatOpenOpti
 import { ext } from '../../src/extensionVariables';
 import { AUTO_CHAT_MODEL, DEFAULT_CHAT_MODEL } from '../../src/utils/copilotOnRails/modelSelection';
 import { settingUtils } from '../../src/utils/settingUtils';
-import { ensureCopilotHarnessOn } from '../../src/webviews/copilotOnRails/extension/harnessSettings';
+import { ensureCopilotHarnessOn, isCopilotCliAutoModelSettingRegistered, setCopilotCliAutoModelEnabled } from '../../src/webviews/copilotOnRails/extension/harnessSettings';
 import { getSessionModel, recordModel, recordPhase } from '../../src/webviews/copilotOnRails/extension/projectSession';
 
 suite('Copilot on Rails agent chat launch', () => {
@@ -190,11 +190,39 @@ suite('Copilot on Rails agent chat launch', () => {
             ['defaultToCopilotHarness', true, folder.uri.fsPath, 'chat', ConfigurationTarget.Workspace],
         ]);
         await ensureCopilotHarnessOn({ useAutoModel: true });
-        const settingAvailable = workspace.getConfiguration('github.copilot.chat.cli', folder.uri).inspect('autoModel.enabled');
+        const settingAvailable = isCopilotCliAutoModelSettingRegistered();
         const autoUpdates = workspaceSettingUpdates.filter(([key]) => key === 'autoModel.enabled');
         assert.deepStrictEqual(autoUpdates, settingAvailable
             ? [false, true].map(enabled => ['autoModel.enabled', enabled, folder.uri.fsPath, 'github.copilot.chat.cli', ConfigurationTarget.Workspace])
             : []);
+    });
+
+    test('skips the CLI Auto setting when it is unregistered and tolerates a rejected write', async () => {
+        const originalGetConfiguration = workspace.getConfiguration;
+        const autoModelKey = 'github.copilot.chat.cli.autoModel.enabled';
+        try {
+            workspace.getConfiguration = (section, scope) => {
+                const config = originalGetConfiguration(section, scope);
+                return section === 'github.copilot.chat.cli'
+                    ? { ...config, inspect: <T>(key: string) => ({ key: `${section}.${key}`, defaultValue: undefined as T | undefined }) }
+                    : config;
+            };
+            await setCopilotCliAutoModelEnabled(true);
+            assert.deepStrictEqual(workspaceSettingUpdates, []);
+
+            workspace.getConfiguration = (section, scope) => {
+                const config = originalGetConfiguration(section, scope);
+                return section === 'github.copilot.chat.cli'
+                    ? { ...config, inspect: <T>(key: string) => ({ key: `${section}.${key}`, defaultValue: true as T }) }
+                    : config;
+            };
+            settingUtils.updateWorkspaceSetting = async () => {
+                throw new Error(`Unable to write to Workspace Settings because ${autoModelKey} is not a registered configuration.`);
+            };
+            await setCopilotCliAutoModelEnabled(true);
+        } finally {
+            workspace.getConfiguration = originalGetConfiguration;
+        }
     });
 
     test('preserves default and Auto selections across a phase handoff', async () => {
@@ -223,7 +251,7 @@ suite('Copilot on Rails agent chat launch', () => {
                 assert.strictEqual(context.telemetry.properties.chatModelResolved, String(model === AUTO_CHAT_MODEL));
             }
             const folder = workspace.workspaceFolders?.[0];
-            const settingAvailable = folder && workspace.getConfiguration('github.copilot.chat.cli', folder.uri).inspect('autoModel.enabled');
+            const settingAvailable = isCopilotCliAutoModelSettingRegistered();
             const expectedUpdates = [false, true].map(enabled =>
                 ['autoModel.enabled', enabled, folder?.uri.fsPath, 'github.copilot.chat.cli', ConfigurationTarget.Workspace]);
             assert.deepStrictEqual(workspaceSettingUpdates, settingAvailable ? expectedUpdates : []);
