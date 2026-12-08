@@ -154,7 +154,9 @@ export async function activate(context: vscode.ExtensionContext, perfStats: { lo
             id: mcpServerId,
             serverLabel: mcpServerLabel,
             serverVersion: ext.version,
+            transport: 'tcp',
             registerTools: (server) => registerMcpTools(server),
+            eagerlyStart: true,
         });
 
         // Reap any temporary database firewall rule an interrupted migration left behind. This is
@@ -379,7 +381,7 @@ export async function activate(context: vscode.ExtensionContext, perfStats: { lo
     );
 }
 
-export function deactivate(): void {
+export async function deactivate(): Promise<void> {
     ext.diagnosticWatcher?.dispose();
-    void disableAutopilot();
+    await disableAutopilot();
 }
