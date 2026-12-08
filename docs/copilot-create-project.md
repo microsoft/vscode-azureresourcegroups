@@ -381,8 +381,13 @@ Once you approve a plan, **reopening it keeps the Approve Plan button disabled**
 
 After approval, the plan closes and the **Deployment progress** view opens. It shows the deployment
 phases and, while Azure is provisioning, the individual resource types and names reported by ARM.
-The view notes that chat may still ask you to confirm the deployment. When the deployment finishes,
-it closes automatically as the Deployment results view opens.
+After infrastructure generation, **Preflight checks and deployment confirmation** stays active and
+directs you to Chat for updates or approval; provisioning remains pending. The heading says
+**Preparing your Azure deployment…** until the agent writes its post-approval deployment result record,
+then changes to **Deploying your project to Azure…** and activates provisioning. The loader reads
+deployment artifacts, not chat activity, so it cannot distinguish running preflight checks from a
+question awaiting your answer. When the deployment finishes, it closes automatically as the Deployment
+results view opens.
 
 > 📷 *Screenshot needed: the Deployment progress view while Azure resources are being provisioned.*
 
@@ -423,6 +428,8 @@ Deployment endpoints are clickable only when they use HTTP or HTTPS and do not c
 password in the address. Other endpoint values remain visible as plain text. **Open app** is hidden
 when no supported app link is available. If you try to open an unsupported address, the extension shows
 a warning.
+Endpoint links use VS Code's built-in link handling: if the address requires confirmation, the browser
+opens only after you approve the external website prompt.
 
 > 📷 *Screenshot needed: the Deployment results view after a successful deploy.*
 
