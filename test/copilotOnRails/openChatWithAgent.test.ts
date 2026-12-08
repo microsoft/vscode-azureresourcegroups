@@ -181,20 +181,14 @@ suite('Copilot on Rails agent chat launch', () => {
         });
     }
 
-    test('enables the Copilot Harness at workspace scope and honors explicit Auto', async () => {
+    test('enables only the Copilot Harness settings at workspace scope', async () => {
         const folder = workspace.workspaceFolders?.[0];
         assert.ok(folder, 'The extension test runner must provide a workspace');
         await ensureCopilotHarnessOn();
-        assert.deepStrictEqual(workspaceSettingUpdates.slice(0, 2), [
+        assert.deepStrictEqual(workspaceSettingUpdates, [
             ['preferCopilotHarness', true, folder.uri.fsPath, 'chat.editor', ConfigurationTarget.Workspace],
             ['defaultToCopilotHarness', true, folder.uri.fsPath, 'chat', ConfigurationTarget.Workspace],
         ]);
-        await ensureCopilotHarnessOn({ useAutoModel: true });
-        const settingAvailable = workspace.getConfiguration('github.copilot.chat.cli', folder.uri).inspect('autoModel.enabled');
-        const autoUpdates = workspaceSettingUpdates.filter(([key]) => key === 'autoModel.enabled');
-        assert.deepStrictEqual(autoUpdates, settingAvailable
-            ? [false, true].map(enabled => ['autoModel.enabled', enabled, folder.uri.fsPath, 'github.copilot.chat.cli', ConfigurationTarget.Workspace])
-            : []);
     });
 
     test('preserves default and Auto selections across a phase handoff', async () => {
@@ -222,11 +216,7 @@ suite('Copilot on Rails agent chat launch', () => {
                 assert.strictEqual(context.telemetry.properties.chatModelSelectionSource, model === DEFAULT_CHAT_MODEL ? 'default' : 'previouslySelected');
                 assert.strictEqual(context.telemetry.properties.chatModelResolved, String(model === AUTO_CHAT_MODEL));
             }
-            const folder = workspace.workspaceFolders?.[0];
-            const settingAvailable = folder && workspace.getConfiguration('github.copilot.chat.cli', folder.uri).inspect('autoModel.enabled');
-            const expectedUpdates = [false, true].map(enabled =>
-                ['autoModel.enabled', enabled, folder?.uri.fsPath, 'github.copilot.chat.cli', ConfigurationTarget.Workspace]);
-            assert.deepStrictEqual(workspaceSettingUpdates, settingAvailable ? expectedUpdates : []);
+            assert.deepStrictEqual(workspaceSettingUpdates, []);
         } finally {
             if (originalContext) {
                 Object.defineProperty(ext, 'context', originalContext);

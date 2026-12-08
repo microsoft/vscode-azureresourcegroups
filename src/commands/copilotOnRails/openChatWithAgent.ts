@@ -11,7 +11,7 @@ import { CopilotOnRailsContext } from '../../utils/copilotOnRails/CopilotOnRails
 import { AUTO_CHAT_MODEL, DEFAULT_CHAT_MODEL, MODEL_PICKER_ENABLED, resolveCopilotHarnessModelSelector, TEMPORARY_CHAT_MODEL } from '../../utils/copilotOnRails/modelSelection';
 import { setCorErrorProp, setCorProp } from '../../utils/copilotOnRails/telemetryUtils';
 import { AUTOPILOT_QUERY_MARKER, isAutopilotActive } from '../../webviews/copilotOnRails/extension/autopilot';
-import { ensureCopilotHarnessOn, setCopilotCliAutoModelEnabled } from '../../webviews/copilotOnRails/extension/harnessSettings';
+import { ensureCopilotHarnessOn } from '../../webviews/copilotOnRails/extension/harnessSettings';
 import { openLoadingView } from '../../webviews/copilotOnRails/extension/openLoadingView';
 import { getSessionModel, recordAgentLaunch, recordModel } from '../../webviews/copilotOnRails/extension/projectSession';
 import { saveReloadResumePrompt } from '../../webviews/copilotOnRails/extension/reloadResumePrompt';
@@ -137,7 +137,7 @@ export async function launchAgentChat(context: CopilotOnRailsContext, agentName:
         const useTemporaryModel = !MODEL_PICKER_ENABLED && !!requestedModel
             && requestedModel !== DEFAULT_CHAT_MODEL && requestedModel !== AUTO_CHAT_MODEL;
         const resolvedModel = useTemporaryModel ? TEMPORARY_CHAT_MODEL : requestedModel;
-        await ensureCopilotHarnessOn({ useAutoModel: resolvedModel === AUTO_CHAT_MODEL });
+        await ensureCopilotHarnessOn();
 
         // Custom-agent commands are registered from the focused chat widget. Open Chat before
         // creating the fresh session so first-time launches do not wait on a widget that does not exist.
@@ -356,7 +356,6 @@ export async function buildChatOpenOptions(context: CopilotOnRailsContext, optio
     }
 
     const model = getSessionModel();
-    await setCopilotCliAutoModelEnabled(model === AUTO_CHAT_MODEL);
     setCorProp(context, 'chatModelSelectionSource', model && model !== DEFAULT_CHAT_MODEL ? 'previouslySelected' : 'default');
     if (model) {
         const selector = await resolveModelSelector(model);
