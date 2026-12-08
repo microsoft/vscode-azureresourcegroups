@@ -135,10 +135,8 @@ session** running the next agent. Between hand‑offs, agents open **webviews** 
 ## Prerequisites
 
 - **VS Code** with **GitHub Copilot** enabled and signed in.
-- The **Copilot CLI** chat target. Copilot on Rails manages Auto through the workspace setting
-  `github.copilot.chat.cli.autoModel.enabled`, enabling it only for an explicit **Auto** session selection.
-  When the installed Copilot Chat no longer registers that setting, Copilot on Rails skips it and relies on
-  the Auto model selector alone.
+- The **Copilot CLI** chat target. An explicit **Auto** session selection uses the Copilot CLI's built-in
+  Auto model; no extra setting is required.
 - A Copilot plan. Model selection is temporarily disabled while VS Code fixes its Copilot CLI model
   discovery API. See the initial model and fallback behavior in **Stage 1** below.
 - **A clean project folder.** The flow needs an empty workspace root to build in. If the open folder already
