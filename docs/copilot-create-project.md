@@ -212,8 +212,8 @@ Login answer.
 The plan agent writes `.azure/project-plan.md` (with `**Status**: Planning`) and opens the **Plan preview** view.
 Review the technical plan and its design colors, then **approve** it or submit feedback to revise it. You
 can adjust palette colors in the view and see them applied immediately to a fixed sample showing
-vertical, overlapping color swatches with hex labels. Each editable color is labeled by what it affects
-(for example, **Primary actions**, **Background**, or **Secondary text**) with its plan token and
+an edge-to-edge strip of equal-width color swatches, with hex labels at the top. Each editable color
+is labeled by what it affects (for example, **Primary actions**, **Background**, or **Secondary text**) with its plan token and
 the plan's app-specific usage description, or a generic description for known roles when the plan
 doesn't provide one. This color sample is always available
 when the plan has a palette; it is not a proposed layout for your app. Planning does not generate UI
@@ -250,7 +250,7 @@ matching the selected runner.
 </p>
 
 <p align="center">
-  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI colors with layered palette swatches" />
+  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI colors with side-by-side palette swatches" />
 </p>
 
 Legacy projects may also show an existing UI Preview card:

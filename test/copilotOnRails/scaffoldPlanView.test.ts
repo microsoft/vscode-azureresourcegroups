@@ -200,12 +200,17 @@ suite('Scaffold plan view in a browser', () => {
             'rgb(0, 0, 0)',
         ]);
         assert.ok(Array.isArray(result.sampleSwatchGeometry));
-        const [first, second] = result.sampleSwatchGeometry;
-        assert.ok(isJsonObject(first) && isJsonObject(second));
-        assert.ok(typeof first.height === 'number' && typeof first.width === 'number' && first.height > first.width);
-        assert.ok(typeof first.left === 'number' && typeof second.left === 'number');
-        assert.ok(second.left > first.left && second.left < first.left + first.width);
-        assert.strictEqual(second.top, first.top);
+        const [first, ...others] = result.sampleSwatchGeometry;
+        assert.ok(isJsonObject(first) && typeof first.left === 'number' && typeof first.width === 'number' && first.width > 0);
+        let right = first.left + first.width;
+        for (const swatch of others) {
+            assert.ok(isJsonObject(swatch) && typeof swatch.left === 'number' && typeof swatch.width === 'number');
+            assert.ok(Math.abs(swatch.left - right) < 1, 'swatches should meet without gaps or overlap');
+            assert.ok(Math.abs(swatch.width - first.width) < 1, 'swatches should have equal widths');
+            assert.strictEqual(swatch.top, first.top);
+            assert.strictEqual(swatch.height, first.height);
+            right = swatch.left + swatch.width;
+        }
         assert.deepStrictEqual(result.paletteLabels, [
             'Primary actionsWarm coral — main buttonsprimary · #123456',
             'HighlightsSoft violet — badgesaccent · #654321',

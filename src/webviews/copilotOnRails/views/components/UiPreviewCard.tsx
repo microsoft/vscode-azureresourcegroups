@@ -161,7 +161,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                     <div className='uiPreviewCard__colorSample' role='group' aria-label='Color palette sample'>
                         <span className='uiPreviewCard__sampleLabel'>Palette preview</span>
                         <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches' tabIndex={0}>
-                            {palette.map((entry, index) => {
+                            {palette.map(entry => {
                                 const color = safeSampleHex(entry.hex);
                                 const role = describeColorRole(plainToken(entry.token));
                                 return (
@@ -171,7 +171,6 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                                         style={{
                                             backgroundColor: color,
                                             color: readableTextColor(color),
-                                            zIndex: index + 1,
                                         }}
                                         aria-label={`${role.label}: ${color.toUpperCase()}`}
                                     >
