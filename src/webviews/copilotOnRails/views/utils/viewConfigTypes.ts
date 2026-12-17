@@ -235,3 +235,8 @@ export type LocalDevNextStepsViewConfiguration = {
     /** When false, the "Run API tests" card is hidden (no API tests were generated). */
     hasApiTests: boolean;
 };
+
+export type ScaffoldNextStepsViewConfiguration = {
+    /** When false, the "Preview the frontend" card is hidden (no frontend project was found). */
+    hasFrontend: boolean;
+};

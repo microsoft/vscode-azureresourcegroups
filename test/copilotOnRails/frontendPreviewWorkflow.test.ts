@@ -24,6 +24,7 @@ suite('Frontend preview workflow', function () {
     const disposedPanels = new Set<vscode.WebviewPanel>();
     const previewStates: unknown[] = [];
     const chatSubmissions: { mode: unknown; query: string }[] = [];
+    const nextStepsListeners: Array<(message: unknown) => unknown> = [];
     let api: TestApi;
     let fixture: string;
     let workspaceRoot: vscode.Uri;
@@ -44,6 +45,20 @@ suite('Frontend preview workflow', function () {
 
     async function readPlan(): Promise<string> {
         return await fs.readFile(planFile, 'utf8');
+    }
+
+    /** Windows briefly locks a folder after its dev server is killed in teardown. */
+    async function renameWithRetry(from: string, to: string): Promise<void> {
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return await fs.rename(from, to);
+            } catch (error) {
+                if (attempt >= 50 || !(error instanceof Error) || !('code' in error) || (error.code !== 'EBUSY' && error.code !== 'EPERM')) {
+                    throw error;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 200));
+            }
+        }
     }
 
     async function waitForPreview(): Promise<void> {
@@ -159,6 +174,13 @@ suite('Frontend preview workflow', function () {
             const panel = realCreateWebviewPanel(...args);
             panels.push(panel);
             panel.onDidDispose(() => disposedPanels.add(panel));
+            if (args[0] === 'react-webview-scaffoldNextStepsView') {
+                const realOnDidReceiveMessage = panel.webview.onDidReceiveMessage.bind(panel.webview);
+                replace(panel.webview, 'onDidReceiveMessage', (listener: (message: unknown) => unknown, ...rest: unknown[]) => {
+                    nextStepsListeners.push(listener);
+                    return realOnDidReceiveMessage(listener, ...rest as []);
+                });
+            }
             if (args[0] === 'react-webview-frontendPreviewView') {
                 const realPostMessage = panel.webview.postMessage.bind(panel.webview);
                 replace(panel.webview, 'postMessage', async (message: unknown) => {
@@ -172,6 +194,7 @@ suite('Frontend preview workflow', function () {
 
     setup(async function () {
         chatSubmissions.length = 0;
+        nextStepsListeners.length = 0;
         previewStates.length = 0;
         disposedPanels.clear();
         failChat = false;
@@ -258,6 +281,35 @@ suite('Frontend preview workflow', function () {
         assert.match(await readPlan(), /\*\*Status\*\*: In Progress/);
     });
 
+    test('offers the preview as a post-integration next step without closing the next steps', async function () {
+        await vscode.commands.executeCommand('copilotOnRails.openScaffoldNextStepsView');
+        const nextSteps = panels.find((panel) => panel.viewType === 'react-webview-scaffoldNextStepsView');
+        assert.ok(nextSteps);
+        assert.match(nextSteps.webview.html, /hasFrontend(?:"|%22)(?::|%3A)true/);
+        assert.ok(!panels.some((panel) => panel.viewType === 'react-webview-frontendPreviewView'));
+
+        for (const listener of nextStepsListeners) {
+            listener({ command: 'scaffoldNextStepSelected', action: 'previewFrontend' });
+        }
+        await waitForPreview();
+        assert.ok(!disposedPanels.has(nextSteps), 'Previewing must keep the next steps available');
+        assert.deepStrictEqual(chatSubmissions, []);
+    });
+
+    test('hides the preview next step when no frontend can be discovered', async function () {
+        const defaultFolder = path.join(workspaceRoot.fsPath, 'services', 'web');
+        const hiddenDefault = path.join(workspaceRoot.fsPath, 'services', 'web-hidden');
+        await renameWithRetry(defaultFolder, hiddenDefault);
+        try {
+            await vscode.commands.executeCommand('copilotOnRails.openScaffoldNextStepsView');
+            const nextSteps = panels.find((panel) => panel.viewType === 'react-webview-scaffoldNextStepsView');
+            assert.ok(nextSteps);
+            assert.match(nextSteps.webview.html, /hasFrontend(?:"|%22)(?::|%3A)false/);
+        } finally {
+            await fs.rename(hiddenDefault, defaultFolder);
+        }
+    });
+
     test('confines preview folders and their manifests to the workspace', async function () {
         assert.strictEqual(resolveWorkspaceFrontendFolder(workspaceRoot, 'services/web').kind, 'found');
         assert.strictEqual(resolveWorkspaceFrontendFolder(workspaceRoot, '../outside').kind, 'unsafe');
@@ -275,7 +327,7 @@ suite('Frontend preview workflow', function () {
         const defaultFolder = path.join(workspaceRoot.fsPath, 'services', 'web');
         const customFolder = path.join(workspaceRoot.fsPath, 'frontend');
         const hiddenDefault = path.join(workspaceRoot.fsPath, 'services', 'web-hidden');
-        await fs.rename(defaultFolder, hiddenDefault);
+        await renameWithRetry(defaultFolder, hiddenDefault);
         await fs.cp(hiddenDefault, customFolder, { recursive: true });
         selectedFolder = vscode.Uri.file(customFolder);
         try {

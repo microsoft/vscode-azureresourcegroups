@@ -23,7 +23,7 @@ the work as it happens.
   - [Stage 1 — Describe your project](#stage-1--describe-your-project)
   - [Stage 2 — Review requirements](#stage-2--review-requirements)
   - [Stage 3 — Review & approve the plan](#stage-3--review--approve-the-plan)
-  - [Stage 4 — Scaffold & optional preview](#stage-4--scaffold--optional-preview)
+  - [Stage 4 — Scaffold](#stage-4--scaffold)
   - [Stage 5 — Integration](#stage-5--integration)
   - [Stage 6 — Local development (debug)](#stage-6--local-development-debug)
   - [Stage 7 — Deploy to Azure](#stage-7--deploy-to-azure)
@@ -90,6 +90,7 @@ flowchart TD
 
     subgraph Integrate["3 · azure-project-integrate"]
         Wire["Wire to live data + migrations"] --> Smoke["Smoke-test end-to-end"] --> Next1["Next Steps view"]
+        Next1 -.-> Preview["Optional frontend preview"]
     end
 
     Next1 -->|"start_local_development"| Debug
@@ -263,32 +264,11 @@ Legacy projects may also show an existing UI Preview card:
 Approving flips the plan to `**Status**: Approved` and hands off to **`azure-project-scaffold`** via the
 `start_project_scaffold` tool.
 
-## Stage 4 — Scaffold & optional preview
+## Stage 4 — Scaffold
 
 The scaffold agent reads the approved plan and generates the frontend, backend, database, and API routes.
 When it finishes, it writes `.azure/integration-plan.md` and hands off directly to integration, whether or not
-the app has a frontend. Integration does not wait for a UI approval.
-
-To inspect an app with a frontend, run **Azure: Open Frontend Preview** from the Command Palette. The optional
-view starts the frontend dev server and renders the running app in an iframe. If the frontend folder cannot
-be discovered, select it within the current workspace when prompted. The view shows the app's current data
-source: mock data before integration, or live data after integration when the backend is running. You can
-send optional UI feedback to Copilot from the view; changes hot-reload in the preview.
-
-The preview supports HTTP and HTTPS web addresses, including remote port-forwarded addresses. If the
-dev server provides an unsupported address or one containing a username or password, the preview shows
-an error instead of loading the app.
-
-> 📷 *Screenshot needs refresh: the frontend preview no longer has an Approve UI button or a mock-data badge.*
-
-<p align="center">
-  <img src="images/copilot-create-project/06-frontend-preview-approve-ui.png" alt="Optional frontend preview" />
-</p>
-
-> [!IMPORTANT]
-> The Frontend preview starts and owns its dev server. Another server on the same port can leave the preview
-> stuck on *"Starting…"* even though the app loads in a normal browser. Reuse an existing server where
-> practical or choose a free port for additional servers. Integration never waits for the preview.
+the app has a frontend.
 
 Python Functions scaffolds use the v2 programming model, explicit Blueprint registration in a service-root
 `function_app.py`, and production `requirements.txt`. Python application packages stay inside that service;
@@ -310,11 +290,37 @@ checks frontend CORS/storage configuration. A successful container fallback does
 debugging works.
 
 When done it opens the **Scaffold Next Steps** view — a "What's next?" card that drives the next hand‑off
-(set up **Local Development**, or **Deploy**).
+(set up **Local Development**, or **Deploy**). When a frontend project is found, the view also offers
+**Preview the frontend**.
+
+> 📷 *Screenshot needs refresh: the Next Steps view can now show a Preview the frontend card.*
 
 <p align="center">
   <img src="images/copilot-create-project/07-scaffold-next-steps.png" alt="Scaffold Next Steps view" />
 </p>
+
+### Optional frontend preview
+
+**Preview the frontend** starts the frontend dev server and renders the running app, with live data, in an
+iframe. The Next Steps view stays open so you can continue afterward. The same preview is also available
+at any time from **Azure: Open Frontend Preview** in the Command Palette; if the frontend folder cannot be
+discovered, select it within the current workspace when prompted. You can send optional UI feedback to
+Copilot from the view; changes hot-reload in the preview.
+
+The preview supports HTTP and HTTPS web addresses, including remote port-forwarded addresses. If the
+dev server provides an unsupported address or one containing a username or password, the preview shows
+an error instead of loading the app.
+
+> 📷 *Screenshot needs refresh: the frontend preview no longer has an Approve UI button or a mock-data badge.*
+
+<p align="center">
+  <img src="images/copilot-create-project/06-frontend-preview-approve-ui.png" alt="Optional frontend preview" />
+</p>
+
+> [!IMPORTANT]
+> The Frontend preview starts and owns its dev server. Another server on the same port can leave the preview
+> stuck on *"Starting…"* even though the app loads in a normal browser. Stop other dev servers for the
+> frontend, or choose a free port, before opening the preview.
 
 ## Stage 6 — Local development (debug)
 
@@ -512,7 +518,7 @@ the run's two-hour limit passes. The workspace restores its own Agent Host defau
 | **Requirements** view | `copilotOnRails.openRequirementsView` | `open_requirements_view` | Answer per‑service + shared questions; **Submit**. |
 | **Plan preview** view | `copilotOnRails.openScaffoldPlanView` | `open_plan_view` | Review the technical plan and design colors; request changes or **Approve**. Legacy projects can show existing UI previews. |
 | **Frontend preview** | `copilotOnRails.openFrontendPreviewView` | `open_frontend_preview_view` | Optionally inspect the running app and send UI feedback; integration does not wait for it. |
-| **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (local dev / deploy). |
+| **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (frontend preview when a frontend exists / local dev / deploy). |
 | **Debug plan** view | `copilotOnRails.openDebugPlanView` | `open_local_plan_view` | Review the local debug configuration; approve. |
 | **Debug Next Steps** view | `copilotOnRails.openDebugNextStepsView` | `open_local_next_steps_view` | Post‑debug "What's next?" (deploy / run tests). |
 | **Deployment plan** view | `copilotOnRails.openDeploymentPlanView` | `open_deploy_plan_view` | Review the deployment plan; approve. |

@@ -58,7 +58,19 @@ export function isFrontendPreviewViewOpen(): boolean {
     return controller !== undefined;
 }
 
-async function resolveFrontendFolder(frontendFolder: string | undefined): Promise<vscode.Uri | undefined> {
+/** True when the preview can discover a frontend project without prompting for a folder. */
+export async function hasDiscoverableFrontend(): Promise<boolean> {
+    if (!vscode.workspace.isTrusted) {
+        return false;
+    }
+    try {
+        return await resolveFrontendFolder(undefined, false) !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+async function resolveFrontendFolder(frontendFolder: string | undefined, remember: boolean = true): Promise<vscode.Uri | undefined> {
     const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri;
     if (!workspaceRoot) {
         return undefined;
@@ -86,7 +98,9 @@ async function resolveFrontendFolder(frontendFolder: string | undefined): Promis
         } else if (candidate.kind === 'found') {
             // Record the folder that actually resolved so a later resume (which
             // reopens the preview with no argument) finds it directly.
-            await rememberFrontendFolder(relative);
+            if (remember) {
+                await rememberFrontendFolder(relative);
+            }
             return candidate.uri;
         }
     }
