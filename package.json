@@ -703,7 +703,7 @@
                 },
                 {
                     "command": "copilotOnRails.openFrontendPreviewView",
-                    "when": "never"
+                    "when": "isWorkspaceTrusted"
                 }
             ],
             "azureResourceGroups.groupBy": [

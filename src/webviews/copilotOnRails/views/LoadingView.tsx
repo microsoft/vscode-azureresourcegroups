@@ -74,6 +74,10 @@ export const LoadingView = (): JSX.Element => {
         vscodeApi.postMessage({ command: 'needHelp' });
     };
 
+    const handlePreviewFrontend = () => {
+        vscodeApi.postMessage({ command: 'previewFrontend' });
+    };
+
     const handleReportIssue = () => {
         vscodeApi.postMessage({ command: 'reportIssue' });
     };
@@ -125,6 +129,14 @@ export const LoadingView = (): JSX.Element => {
                             </li>
                         ))}
                     </ol>
+                )}
+                {config.showFrontendPreview && (
+                    <div className='frontendPreviewOption'>
+                        <p className='frontendPreviewOptionText'>Scaffolding is done. While integration runs, you can optionally preview the frontend.</p>
+                        <Button appearance='secondary' onClick={handlePreviewFrontend}>
+                            Preview the frontend
+                        </Button>
+                    </div>
                 )}
                 {showNeedHelp && (
                     <Link className='needHelpLink' onClick={handleNeedHelp}>

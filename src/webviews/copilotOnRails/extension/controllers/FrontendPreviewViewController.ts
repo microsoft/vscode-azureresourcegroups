@@ -6,19 +6,13 @@
 import { callWithTelemetryAndErrorHandling, type IActionContext } from "@microsoft/vscode-azext-utils";
 import * as vscode from "vscode";
 import { ViewColumn } from "vscode";
-import { ensureAgentInstructions } from "../../../../commands/copilotOnRails/agentInstructions";
 import { buildChatOpenOptions } from "../../../../commands/copilotOnRails/openChatWithAgent";
-import { copilotOnRailsCommandIds } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
-import { azureProjectScaffoldAgent } from "../../../../constants";
 import { ext } from "../../../../extensionVariables";
-import { PROJECT_PLAN_FILE_GLOB } from "../../../../tree/project/projectPlanFiles";
 import { CopilotOnRailsContext } from "../../../../utils/copilotOnRails/CopilotOnRailsContext";
 import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from "../../../../utils/copilotOnRails/telemetryUtils";
-import { ProjectPlanStatus } from "../../views/utils/projectPlanStatus";
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
 import { CopilotOnRailsWebviewController } from "./CopilotOnRailsWebviewController";
 import { type RunningDevServer, startDevServer } from "../utils/devServerManager";
-import { writeProjectPlanStatus } from "../utils/planStatus";
 import { getHttpUrl } from "../../shared/httpUrl";
 import { openExternalHttpUrl } from "../utils/openExternalHttpUrl";
 
@@ -30,16 +24,14 @@ type PreviewState =
 
 /** Messages received from the webview. */
 interface IncomingMessage {
-    command: 'ready' | 'approveUi' | 'submitUiFeedback' | 'retry' | 'openExternal';
+    command: 'ready' | 'submitUiFeedback' | 'retry' | 'openExternal';
     prompt?: string;
 }
 
 /**
  * Webview that previews the scaffolded frontend (a real running dev server,
- * served through an iframe) and gates the hand-off to the integrate agent
- * behind an explicit "Approve UI" action — mirroring the plan view's approval
- * UX. Feedback is forwarded to the scaffold agent as a chat prompt; the dev
- * server keeps running so the agent's edits hot-reload in the iframe.
+ * served through an iframe). Optional feedback is forwarded to Agent chat;
+ * the dev server keeps running so edits hot-reload in the iframe.
  */
 export class FrontendPreviewViewController extends CopilotOnRailsWebviewController<Record<string, never>> {
     private devServer: RunningDevServer | undefined;
@@ -65,9 +57,6 @@ export class FrontendPreviewViewController extends CopilotOnRailsWebviewControll
             switch (message.command) {
                 case 'ready':
                     this.postState();
-                    return;
-                case 'approveUi':
-                    void this.approveAndHandOff();
                     return;
                 case 'submitUiFeedback':
                     void this.submitFeedback(message.prompt);
@@ -145,10 +134,10 @@ export class FrontendPreviewViewController extends CopilotOnRailsWebviewControll
         await callWithTelemetryAndErrorHandling(corId('submitFrontendPreviewFeedback'), async (actionContext: IActionContext) => {
             actionContext.errorHandling.suppressDisplay = true;
             await callWithDiagnosticsAndTelemetryHandling(actionContext, { type: 'webviewAction', name: 'submitFrontendPreviewFeedback' }, async (context: CopilotOnRailsContext) => {
-                // Keep the dev server running so the scaffold agent's edits hot-reload
+                // Keep the dev server running so the agent's edits hot-reload
                 // in the iframe while the user watches.
                 const options = await buildChatOpenOptions(context, {
-                    mode: azureProjectScaffoldAgent,
+                    mode: 'agent',
                     query,
                 });
                 await vscode.commands.executeCommand('workbench.action.chat.open', options);
@@ -158,26 +147,4 @@ export class FrontendPreviewViewController extends CopilotOnRailsWebviewControll
         });
     }
 
-    private async approveAndHandOff(): Promise<void> {
-        await callWithTelemetryAndErrorHandling(corId('approveFrontendPreview'), async (actionContext: IActionContext) => {
-            await callWithDiagnosticsAndTelemetryHandling(actionContext, { type: 'webviewAction', name: 'approveFrontendPreview' }, async (context: CopilotOnRailsContext) => {
-                setCorProp(context, 'devServerStatus', this.state.status);
-
-                const approvalOutcomeKey = 'approvalOutcome';
-                await ensureAgentInstructions(context, 'azure-project-integrate');
-                // Approving the final UX preview moves the plan into the integration
-                // phase, so flip the plan status before handing off. This is a
-                // deterministic UI signal, so record it in extension code rather than
-                // relying on the integrate agent to update it.
-                await writeProjectPlanStatus(PROJECT_PLAN_FILE_GLOB, ProjectPlanStatus.integrating);
-                // Stop the preview server before the integrate agent takes over so it
-                // can start its own runtime without port contention.
-                this.devServer?.dispose();
-                this.devServer = undefined;
-                this.panel.dispose();
-                setCorProp(context, approvalOutcomeKey, 'submitted');
-                await vscode.commands.executeCommand(copilotOnRailsCommandIds.startProjectIntegrate);
-            });
-        });
-    }
 }

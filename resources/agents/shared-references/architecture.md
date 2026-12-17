@@ -392,7 +392,7 @@ import { toPublicUser } from '../utils/toPublicUser.js';
 
 ## Frontend Dev Server Configuration (proxy + preview compatibility)
 
-Frontend dev server must (a) proxy `/api` to Functions host and (b) embed in scaffold's **Approve UI** preview, which starts it inside a **VS Code webview iframe** (forwarding port in remote / Codespaces / Dev Container / SSH sessions). Missing (b) hangs preview on "Starting…" or renders blank despite working in a normal browser, **blocking the approval gate**.
+Frontend dev server must (a) proxy `/api` to Functions host and (b) embed in the optional frontend preview, which starts it inside a **VS Code webview iframe** (forwarding port in remote / Codespaces / Dev Container / SSH sessions). Missing (b) hangs preview on "Starting…" or renders blank despite working in a normal browser; integration does not depend on the preview.
 
 ### Vite (React, Vue, Svelte)
 

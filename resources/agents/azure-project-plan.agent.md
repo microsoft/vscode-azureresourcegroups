@@ -103,7 +103,7 @@ After Step C, **stop and await** explicit plan approval. Never scaffold or call 
 After explicit approval, **never** scaffold inline or print plain-text suggestions. Call `start_project_scaffold` with:
 
 ```json
-{ "prompt": "The project plan has been approved. Execute the approved `.azure/project-plan.md` — scaffold the frontend preview, backend services, database, and API routes." }
+{ "prompt": "The project plan has been approved. Execute the approved `.azure/project-plan.md` — scaffold the frontend, backend services, database, and API routes." }
 ```
 
 On tool error, report verbatim, but attempt first. Never skip.

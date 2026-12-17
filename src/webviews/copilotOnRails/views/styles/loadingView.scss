@@ -40,6 +40,20 @@
     cursor: pointer;
 }
 
+.loadingView .frontendPreviewOption {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    max-width: 480px;
+}
+
+.loadingView .frontendPreviewOptionText {
+    margin: 0;
+    font-size: 0.85em;
+    color: var(--vscode-descriptionForeground);
+}
+
 // Stand-in for the spinner while the pipeline is blocked on the user. Mirrors the spinner's
 // icon-above-label layout so the card doesn't reflow when the deploy gate is answered.
 .loadingView .awaitingInputHeader {

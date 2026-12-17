@@ -212,6 +212,8 @@ export type LoadingViewConfiguration = {
      * brief delay.
      */
     showNeedHelp?: boolean;
+    /** When true, offers an optional "Preview the frontend" action that opens the running app. */
+    showFrontendPreview?: boolean;
     /**
      * Optional checklist of sub-steps rendered under the spinner. Omitted for
      * phases that have no observable intermediate progress.

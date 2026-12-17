@@ -314,7 +314,7 @@ export async function launchAgentAndRecordOutcome(context: CopilotOnRailsContext
     }
 }
 
-export async function openChatWithAgent(context: CopilotOnRailsContext, agentName: string, prompt: string, loading?: LoadingViewConfiguration): Promise<void> {
+export async function openChatWithAgent(context: CopilotOnRailsContext, agentName: string, prompt: string, loading?: LoadingViewConfiguration): Promise<boolean> {
     setCorProp(context, 'chatAgentName', agentName);
 
     const key = 'openChatWithAgentOutcome';
@@ -325,7 +325,9 @@ export async function openChatWithAgent(context: CopilotOnRailsContext, agentNam
             projectSubmissionState.setPending(loading.stage);
             openLoadingView(loading);
         }
+        return true;
     }
+    return false;
 }
 
 /** Prompts a one-time window reload so Copilot Chat can discover the project's custom agents. */

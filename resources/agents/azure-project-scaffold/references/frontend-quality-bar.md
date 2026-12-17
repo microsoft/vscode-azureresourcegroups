@@ -57,11 +57,11 @@ Use row matching plan `Component Library:`. Every region token MUST resolve to r
 | `list`       | List of `<Card>` rows with `<CardHeader image={<Avatar />} header=… description=… />`                               |
 | `card-list`  | CSS Grid of `<Card>`s with `<CardPreview>` + `<CardHeader>` + `<CardFooter>` (real ratings / metadata, not lorem)   |
 | `grid`       | Same as `card-list` but tighter (e.g. `repeat(auto-fill, minmax(220px, 1fr))`)                                      |
-| `form`       | `<Field label=… validationState=…>` wrapping `<Input>` / `<Textarea>` / `<Combobox>` / `<Switch>` — at least one field shows `validationState="warning"` with a `validationMessage` so the four-state contract is visible |
+| `form`       | `<Field label=… required validationState=… validationMessage=…>` wrapping `<Input>` / `<Textarea>` / `<Combobox>` / `<Switch>`; real required/format rules validate on blur and submit, show inline `validationState="error"` messages, and the submit `<Button>` shows a pending state |
 | `table`      | `<Table>` + `<TableHeader>` + `<TableHeaderCell>`s + `<TableBody>` + `<TableRow>` / `<TableCell>` (real columns)    |
-| `tabs`       | `<TabList>` + `<Tab>`s with the first tab `selected`, second tab content as the visible body                        |
+| `tabs`       | `<TabList selectedValue=… onTabSelect=…>` + `<Tab>`s; the selected tab drives the visible panel (route- or state-backed) |
 | `actions` / `action-bar` | `<Toolbar>` + `<ToolbarButton icon=…>`s; primary action uses `appearance="primary"`                        |
-| `modal`      | Inline `<Card>` mock (do NOT mount a real `<Dialog>` in the preview — it steals focus and breaks the screenshot)    |
+| `modal`      | Real `<Dialog>` + `<DialogTrigger>` + `<DialogSurface>` + `<DialogBody>` (`<DialogTitle>`, `<DialogContent>`, `<DialogActions>`) opened by a named action; focus trapped, Escape closes, focus returns to the trigger |
 | `footer`     | `<Divider>` + horizontal `<Caption1>` row with copyright + links                                                    |
 | unknown      | `<MessageBar intent="info">` saying `Unknown layout token "{token}" — will be rendered with {Component Library} in scaffold` |
 
@@ -80,11 +80,11 @@ Use row matching plan `Component Library:`. Every region token MUST resolve to r
 | `main`       | `<v-card>` + `<v-card-title>` + body slot                                                        |
 | `list`       | `<v-list>` of `<v-list-item>` with `prepend-avatar` + `title` + `subtitle`                       |
 | `card-list` / `grid` | `<v-row>` of `<v-col cols="12" sm="6" md="4">` wrapping `<v-card>`s with `<v-img>` + `<v-card-title>` + `<v-card-actions>` |
-| `form`       | `<v-form>` + `<v-text-field>` / `<v-textarea>` / `<v-select>` / `<v-switch>` (at least one with `:error-messages` set) |
+| `form`       | `<v-form>` + `<v-text-field>` / `<v-textarea>` / `<v-select>` / `<v-switch>` with real `:rules` validated on blur and submit, inline error messages, and a `:loading` submit button |
 | `table`      | `<v-data-table>` with real `headers` + `items`                                                   |
-| `tabs`       | `<v-tabs>` + `<v-tab>` + `<v-window>` + `<v-window-item>`                                         |
+| `tabs`       | `<v-tabs v-model>` + `<v-tab>` + `<v-window v-model>` + `<v-window-item>`; the selected tab drives the visible panel |
 | `actions`    | `<v-toolbar density="compact">` + `<v-btn color="primary">`                                      |
-| `modal`      | Inline `<v-card>` (NOT `<v-dialog>` in preview)                                                  |
+| `modal`      | Real `<v-dialog v-model>` wrapping `<v-card>` + `<v-card-actions>`, opened by a named action; Escape/scrim close and focus returns to the trigger |
 | `footer`     | `<v-divider />` + `<v-footer>` row                                                               |
 | unknown      | `<v-alert type="info">Unknown layout token "{token}"</v-alert>`                                  |
 
@@ -99,11 +99,11 @@ Use row matching plan `Component Library:`. Every region token MUST resolve to r
 | `hero`       | `<mat-card appearance="outlined">` + `<mat-card-title>` + `<button mat-raised-button color="primary">` |
 | `list`       | `<mat-list>` + `<mat-list-item>` with `<mat-icon matListItemIcon>`           |
 | `card-list` / `grid` | `<mat-grid-list cols="3">` + `<mat-grid-tile>` + `<mat-card>`        |
-| `form`       | `<mat-form-field appearance="outline">` + `<input matInput>` / `<mat-select>` / `<mat-slide-toggle>` (at least one with `<mat-error>`) |
+| `form`       | Reactive form: `<mat-form-field appearance="outline">` + `<input matInput>` / `<mat-select>` / `<mat-slide-toggle>` with real `Validators` and `<mat-error>` shown on touch/submit; submit button disabled while pending |
 | `table`      | `<table mat-table [dataSource]=…>` with `<th mat-header-cell>` + `<td mat-cell>` |
-| `tabs`       | `<mat-tab-group>` + `<mat-tab label=…>`                                       |
+| `tabs`       | `<mat-tab-group [(selectedIndex)]>` + `<mat-tab label=…>`; the selected tab drives the visible panel |
 | `actions`    | `<mat-toolbar>` + `<button mat-raised-button color="primary">`               |
-| `modal`      | Inline `<mat-card>` (NOT `<mat-dialog>` in preview)                          |
+| `modal`      | Real `MatDialog.open(...)` component with `mat-dialog-title` / `mat-dialog-content` / `mat-dialog-actions`, opened by a named action; focus trapped and restored |
 | `footer`     | `<mat-divider>` + footer row                                                 |
 | unknown      | `<mat-card>` with warning icon + `Unknown layout token "{token}"`            |
 
@@ -119,11 +119,11 @@ Use row matching plan `Component Library:`. Every region token MUST resolve to r
 | `hero`       | `<div class="card variant-glass-primary p-8">` + `<h2 class="h2">` + `<button class="btn variant-filled-primary">` |
 | `list`       | `<ul class="list">` + `<li>` with avatar `<Avatar>` + title + subtitle                          |
 | `card-list` / `grid` | CSS Grid of `<div class="card">` blocks with `<header class="card-header">` + body + footer |
-| `form`       | `<label class="label">` + `<input class="input">` / `<textarea class="textarea">` / `<select class="select">` / `<SlideToggle>` (at least one with `input-error`) |
+| `form`       | `<label class="label">` + `<input class="input">` / `<textarea class="textarea">` / `<select class="select">` / `<SlideToggle>` with real validation applying `input-error` + inline message on blur/submit |
 | `table`      | `<Table source={…} />` (Skeleton) or `<table class="table table-hover">`                         |
-| `tabs`       | `<TabGroup>` + `<Tab>`s                                                                          |
+| `tabs`       | `<TabGroup>` + `<Tab bind:group>`s; the selected tab drives the visible panel |
 | `actions`    | `<div class="card-footer">` + `<button class="btn variant-filled-primary">`                      |
-| `modal`      | Inline `<div class="card">` (NOT `<Modal>` in preview)                                          |
+| `modal`      | Real `<Modal />` driven by the modal store (`getModalStore().trigger(...)`), opened by a named action; Escape closes and focus returns to the trigger |
 | `footer`     | `<hr class="hr">` + footer `<div>`                                                               |
 | unknown      | `<aside class="alert variant-ghost-surface">Unknown layout token "{token}"</aside>`             |
 
@@ -138,11 +138,11 @@ Use row matching plan `Component Library:`. Every region token MUST resolve to r
 | `sidebar`    | `<aside><nav>` of `<li><a>`                                                  |
 | `hero`       | `<article>` + `<hgroup>` + `<button>`                                        |
 | `list` / `card-list` / `grid` | `<div class="grid">` of `<article>` cards with `<hgroup>`   |
-| `form`       | `<form>` + `<label>` + `<input>` / `<select>` / `<textarea>` (one with `aria-invalid="true"`) |
+| `form`       | `<form>` + `<label>` + `<input>` / `<select>` / `<textarea>` with real constraint validation; invalid fields get `aria-invalid="true"` + an `aria-describedby` message on blur/submit |
 | `table`      | `<figure><table>` + `<thead>` / `<tbody>`                                    |
 | `tabs`       | `<nav>` of `<a role="button">` (Pico has no native tabs — flatten to nav)    |
 | `actions`    | `<footer><button class="primary">`                                           |
-| `modal`      | Inline `<dialog open>` (rendered, not toggled)                               |
+| `modal`      | Real `<dialog>` opened with `showModal()` by a named action, closed by Escape or its close button; focus returns to the trigger |
 | `footer`     | `<footer>` with small text                                                   |
 | unknown      | `<mark>Unknown layout token "{token}"</mark>`                                |
 
@@ -179,12 +179,14 @@ Every data page MUST cover all four states with real library primitives, not tex
 
 ---
 
-## Quality gate (run this checklist before claiming the preview is ready)
+## Quality gate (run this checklist before claiming the frontend is complete)
 
 - [ ] Every page imports Section 6 library primitives; **zero raw `<div className="card">` / `<div className="header">` placeholders** outside layout grid wrappers.
 - [ ] App shell uses library theme provider; brand ramp derives from Section 6 `primary`.
 - [ ] Every icon is real library icon (Fluent: `*Regular` from `@fluentui/react-icons`; Material: `<mat-icon>name</mat-icon>` with real names; Vuetify: `mdi-*`; Skeleton/Pico: native SVG from real icon set such as Lucide or Tabler). **No emoji or `<svg viewBox="0 0 1 1">` placeholders.**
-- [ ] Every `form` region has at least one visibly warning/error field with inline message.
+- [ ] Every `form` region has real validation: required/format rules run on blur and submit, show inline messages, and block invalid submission. Never force errors on pristine fields.
+- [ ] Interactive patterns are real: `modal` tokens open real library dialogs from named action, tabs switch their panel, destructive actions confirm through library dialog, never `window.confirm`.
+- [ ] Interaction, accessibility, and responsive baseline (Polish floor item 10) holds on every page.
 - [ ] Every data-bearing page exposes loading / error / empty / data through dev-only toggle.
 - [ ] `Style Direction:` is reflected in density and corner radius (e.g. "data-dense" → compact toolbars, tight list rows; "calm and spacious" → generous padding, larger cards).
 - [ ] No `any`; four-state contract holds; locally seeded identity works when `API Login` is `Yes`, and no auth UI exists when `No`.
@@ -195,11 +197,11 @@ Every data page MUST cover all four states with real library primitives, not tex
 
 ## Polish floor — every scaffolded app, regardless of library
 
-These eight requirements are **non-negotiable**. Missing any fails bar; transform component-swapped sketch into shippable app.
+These requirements are **non-negotiable**. Missing any fails bar; transform component-swapped sketch into shippable app.
 
 ### 1. Hero treatment (every landing / dashboard / list-index page)
 
-A flat colored panel is **not** hero. Every hero MUST have:
+A flat colored panel is **not** hero. When `Style Direction:` is data-dense/enterprise, secondary list-index pages may use compact brand page header (title, subtitle, primary action, subtle brand band) instead of full hero so data stays above fold; landing/dashboard keeps full hero. Every hero MUST have:
 
 - **Brand-gradient card** (linear or radial), two Section 6 palette stops (typically `primary` → `accent`, or `primary` → 12-step-lighter `primary`).
 - **Eyebrow line** above headline: uppercase, ~0.12em letter spacing, ~11–12px, 6px dot prefix, distinct from headline.
@@ -320,11 +322,21 @@ A page passing items 1–8 can still look templated with empty media or identica
 - **Match domain visual idiom.** Photo-sharing: gallery (edge-to-edge imagery, scrapbook/polaroid framing, captions); finance: data-dense tables; editorial: magazine; chat: message bubbles. Never flatten all apps into generic SaaS card grid.
 - **Use bespoke, domain-specific component treatments**—tilted polaroid frames, ticket stubs, chat bubbles, kanban cards, gallery tiles, etc.—**layered on top of** region-token library primitives. Encouraged, not forbidden (self-review item 12). Ban only empty placeholder `<div>`s re-skinning wireframe, never domain-fit art direction.
 
+### 10. Interaction, accessibility & responsive baseline (industry standard)
+
+Ship real product, not screenshot. Every page MUST:
+
+- **Use real interactive patterns.** `modal` tokens open real library dialogs from named trigger (create, edit, confirm); focus trapped, Escape closes, focus returns to trigger. Tabs, menus, drawers, popovers functional. Destructive actions confirm through library dialog naming consequence, never `window.confirm`.
+- **Behave like production forms.** Labelled fields, required/format validation on blur and submit, inline messages, disabled + pending submit while saving, success feedback (library toast/message bar), input preserved after server errors. Never pre-render error states on pristine fields.
+- **Be keyboard-complete and accessible (WCAG 2.2 AA).** Logical tab order, visible focus ring, skip-to-content link, semantic landmarks (`header`, `nav`, `main`, `footer`), one `h1` per page, accessible names on icon-only buttons, `alt` on content images, `aria-live` for async status, ≥4.5:1 text contrast in light and dark themes.
+- **Be responsive.** Layouts work at 360px, 768px, 1280px+: nav collapses to drawer/menu on narrow screens, tables scroll or reflow inside container, touch targets ≥40px, no horizontal page scroll.
+- **Feel stable.** Skeletons match final layout (no shift); pending/optimistic UI covers mutations; images reserve aspect ratio; real 404 route and per-page document `<title>`.
+
 ---
 
 ## Polish self-review checklist (per page, before marking complete)
 
-Run this 12-item yes/no list for **each generated page**. Any "no": page unfinished; do not proceed.
+Run this yes/no list for **each generated page**. Any "no": page unfinished; do not proceed.
 
 1. Hero: brand gradient (not flat), eyebrow + headline + subtitle + 2 CTAs + ambient SVG mesh?
 2. Every nav/sidebar item: real named library icon, not emoji or glyph?
@@ -336,6 +348,7 @@ Run this 12-item yes/no list for **each generated page**. Any "no": page unfinis
 8. Do density + corner radius tokens reflect Section 6's `Style Direction:` (playful → larger radii; professional → tighter)?
 9. All primary CTAs name action (`Save changes`, `Create project`), never generic `Submit` / `OK` / `Continue`?
 10. Brand ramp derives from Section 6 `primary` (16-step / theme-provider-driven), shared by both themes?
-11. Page **matches or exceeds** approved static preview: same regions and content plus real library elevation, motion, webfont, imagery; clearly preview brought to life, never worse than mock?
+11. Page delivers approved plan's regions, Style Direction, palette, and Sample Content at shipped-product quality, with real library elevation, motion, webfont, imagery; design reviewer would accept without rework pass?
 12. Every region **uses real library primitive** (no zero-effort `<div className="card">Card 1</div>` wireframe stubs)? Bespoke domain components (polaroid frames, ticket stubs, gallery tiles, chat bubbles) are **encouraged** when wrapping or extending real library primitive with real content + imagery. Ban empty placeholder `<div>`s re-skinning wireframe, not domain art direction.
 13. Every media-bearing entity renders **real image** from mock-data image URL, not empty tinted surface or solid-color block?
+14. Page meets interaction, accessibility, responsive baseline (Polish floor item 10): keyboard-complete, visible focus, AA contrast in both themes, labelled controls, real dialogs, no horizontal scroll at 360px?

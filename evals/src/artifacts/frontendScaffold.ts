@@ -11,9 +11,8 @@
  *
  * 1. **Preview embeddability** — the dev server must be reachable and framable by the
  *    `open_frontend_preview_view` webview iframe. When this breaks the app still runs
- *    fine in a browser tab, so the failure is invisible to the agent, but the user can
- *    never click "Approve UI" and the whole flow stalls. That asymmetry is exactly why
- *    it needs a grader.
+ *    fine in a browser tab, so the failure is invisible to the agent while the optional
+ *    preview is unusable. That asymmetry is exactly why it needs a grader.
  * 2. **Seam integrity** — no file outside `src/api/` imports the mock. Pages and hooks are the
  *    usual offenders, but a shared component or an auth provider that reaches for a fixture
  *    breaks the swap just as hard: integrate deletes `src/mocks/`, so every importer outside

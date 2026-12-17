@@ -13,9 +13,9 @@
 export const ProjectPlanStatus = {
     /** User approved the generated project plan. */
     approved: 'Approved',
-    /** Scaffold finished; awaiting the user's UI approval before integration. */
+    /** Scaffold finished; integration has not yet started. */
     awaitingIntegration: 'Awaiting Integration',
-    /** User approved the UI; the integrate phase is in progress. */
+    /** The integrate phase is in progress. */
     integrating: 'Integrating',
     /** Integration completed. */
     integrated: 'Integrated',

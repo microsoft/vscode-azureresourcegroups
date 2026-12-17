@@ -45,7 +45,7 @@ Activate when user (or scaffold hand-off) requests:
 
 Requires scaffolded project. Before start verify:
 - `.azure/integration-plan.md` exists (scaffold hand-off artifact). **Primary brief.**
-- `.azure/project-plan.md` exists (original plan; route/service/entity source of truth). `Status:` should be `Integrating`, signaling approved UI preview + required integration next. Treat legacy `Awaiting Integration` identically. If `Integrated`, re-verify previous integration; do not blindly redo.
+- `.azure/project-plan.md` exists (original plan; route/service/entity source of truth). `Status:` should be `Integrating` or `Awaiting Integration`; neither requires frontend preview approval. If `Integrated`, re-verify previous integration; do not blindly redo.
 - Production code builds; scaffold final gate passed.
 
 > If `.azure/integration-plan.md` missing, do **not** fail. First seek artifact; then reconstruct same facts from `.azure/project-plan.md` + workspace scan (backend run command, frontend folder, routes, DB type, mock-data files, shared-types location).
@@ -161,7 +161,7 @@ Requires scaffolded project. Before start verify:
 | Task | Details |
 |------|---------|
 | Start the backend | Start listening Step 2 backend host. |
-| Start the frontend dev server | Start frontend dev server (`npm --prefix <frontend> run dev`) with backend-targeting dev proxy. |
+| Start the frontend dev server | If an optional preview server is already running and its URL is known, reuse it when possible. Otherwise start a frontend dev server (`npm --prefix <frontend> run dev`) with the backend-targeting dev proxy, choose a free port if needed, and use the URL it reports. Never wait for or close the optional preview to continue integration. |
 | Verify a live request path | Confirm successful frontend fetch: dev-server/host logs show real `/api/...` returning `200`, or browser-loaded page renders live rather than mock data. At least one page MUST display data from running backend. |
 | Verify a write path (if applicable) | Exercise create/update flow; confirm backend receipt + frontend result. |
 | Capture evidence | Record request/response path + status proving frontend → backend wiring. |
