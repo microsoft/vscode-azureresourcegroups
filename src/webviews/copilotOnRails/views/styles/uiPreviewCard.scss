@@ -217,8 +217,67 @@
         margin: 0;
         padding: 0;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
         gap: 8px;
+    }
+
+    .uiPreviewCard__colorSample {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        margin: 4px 0;
+        padding: 18px 16px 24px;
+        border: 1px solid var(--vscode-widget-border);
+        border-radius: 12px;
+        background: var(--vscode-editorWidget-background);
+    }
+
+    .uiPreviewCard__sampleLabel {
+        align-self: flex-start;
+        font-size: 0.72em;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--vscode-descriptionForeground);
+    }
+
+    .uiPreviewCard__sampleSwatches {
+        list-style: none;
+        display: flex;
+        justify-content: safe center;
+        box-sizing: border-box;
+        width: 100%;
+        margin: 0;
+        padding: 4px 12px 12px;
+        overflow-x: auto;
+
+        &:focus-visible {
+            outline: 2px solid var(--vscode-focusBorder);
+            outline-offset: 2px;
+        }
+    }
+
+    .uiPreviewCard__sampleSwatch {
+        display: flex;
+        align-items: flex-start;
+        box-sizing: border-box;
+        flex: 0 0 96px;
+        height: 240px;
+        margin-left: -14px;
+        padding: 36px 10px 12px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 999px;
+        box-shadow: 3px 4px 12px rgba(0, 0, 0, 0.18);
+        font-family: var(--vscode-editor-font-family, monospace);
+        font-size: 0.76em;
+        font-weight: 600;
+        letter-spacing: 0.025em;
+        white-space: nowrap;
+
+        &:first-child {
+            margin-left: 0;
+        }
     }
 
     .uiPreviewCard__paletteItem {
@@ -283,6 +342,15 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    .uiPreviewCard__paletteUsage {
+        font-size: 0.75em;
+        color: var(--vscode-descriptionForeground);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
     }
 
     .uiPreviewCard__paletteHex {

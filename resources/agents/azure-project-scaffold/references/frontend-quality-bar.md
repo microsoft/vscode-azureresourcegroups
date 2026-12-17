@@ -1,8 +1,8 @@
 # Frontend Quality Bar — Render Layout Tokens with Real Library Primitives
 
-> **Load BEFORE writing frontend pages and components, during Step 1 (Frontend).** Contract between plan Section 5 (Design System & UI) and scaffolded JSX.
+> **Load BEFORE writing frontend pages and components, during Step 1 (Frontend).** Contract between the plan's Design System & UI section and scaffolded JSX.
 
-> **Read first:** fidelity-agnostic **Shared design-quality principles** in [`../shared-references/frontend-quality-bar.md`](.github/agents/shared-references/frontend-quality-bar.md), shared design contract for planning preview + scaffold. This file adds **framework rendering layer** (per-library primitive mapping, theming, motion, dark mode).
+> **Read first:** **Shared design-quality principles** in [`../shared-references/frontend-quality-bar.md`](.github/agents/shared-references/frontend-quality-bar.md). This file adds the **framework rendering layer** (per-library primitive mapping, theming, motion, dark mode).
 
 ---
 
@@ -22,20 +22,20 @@ If you ever emit JSX like this:
 </div>
 ```
 
-…fails quality bar: output **looks worse than approved presentation-quality plan preview**, stripping theme, icons, elevation, and state coverage. Preview is promise; honor it.
+…fails the quality bar by stripping theme, icons, elevation, and state coverage from the approved design contract.
 
 ---
 
 ## Section 6 inputs you MUST consume
 
-| Field in plan §5         | What it controls                                                         |
+| Field in plan §6         | What it controls                                                         |
 |--------------------------|--------------------------------------------------------------------------|
 | `Component Library:`     | Mandatory library primitives to import and render.                       |
 | `Style Direction:`       | Density, corner radius, elevation, list-vs-hero bias.                    |
 | `Typography:`            | App-shell font family.                                                    |
 | Color Palette table      | Brand ramp / theme tokens through library theme provider.                |
 | Pages table (`Layout`)   | **Library primitives** composed per page (mapping below).                |
-| `.azure/.preview-temp/*.html` + `theme.css` | Approved **presentation-quality static HTML/CSS preview**: faithful visual spec for page regions and order, themed palette, real inline-SVG icons, populated content, all four data states. Raw-static limits omit real webfonts, motion, working dark mode, real photos. **Reproduce faithfully with real library primitives; add only production-only capabilities** ("Polish floor" below); never regress. Do not import, embed, or `<iframe>` it. Delete folder in Step 11. |
+| Sample Content           | Domain-specific records and states to seed mock data.                     |
 
 > If Section 6 missing or `Component Library:` blank, **STOP**. Plan incomplete; re-run `azure-project-plan`, never guess.
 
@@ -175,7 +175,7 @@ Every data page MUST cover all four states with real library primitives, not tex
    - Pico: `--pico-primary` CSS variable.
 2. **Map `surface` / `text` / `muted` / `border`** to library neutral tokens; no hard-coded component JSX colors. Use library built-in semantic tokens, not plan palette, for success / warning / error.
 3. **Apply `Typography`** at app-shell level (Fluent: `FluentProvider` style override; Vuetify: `<v-app>` font-family; Angular: `--mat-sys-body-large-font`; Skeleton: theme module; Pico: `:root { font-family: … }`).
-4. Plan-preview webview renders sandboxed, presentational **HTML/CSS**: no JavaScript or real component library. Each page at `.azure/.preview-temp/<slug>.html` shares `.azure/.preview-temp/theme.css`. Treat as **presentation-quality visual spec** for approved regions, themed palette, real icons, populated content, all four states. Reproduce with real library primitives; **add static-file omissions**: real webfont, motion, dark mode, real imagery. Do not import, embed, or `<iframe>` preview. Delete `.azure/.preview-temp/` in Step 11.
+4. Implement the plan's page regions, style direction, palette, and sample content with real library primitives, webfont, motion, dark mode, and imagery.
 
 ---
 
@@ -189,7 +189,7 @@ Every data page MUST cover all four states with real library primitives, not tex
 - [ ] `Style Direction:` is reflected in density and corner radius (e.g. "data-dense" → compact toolbars, tight list rows; "calm and spacious" → generous padding, larger cards).
 - [ ] No `any`; four-state contract holds; locally seeded identity works when `API Login` is `Yes`, and no auth UI exists when `No`.
 - [ ] When `API Login` is `Yes`, logout reveals visible **Create account** button on login page; button opens complete create-account page with validation/error states.
-- [ ] Scaffolded UI **reproduces approved `.azure/.preview-temp/<slug>.html` preview and adds production-only layer**: same regions, brand color, density, populated content; real library primitives, webfont, motion, dark mode, imagery. **Less** polished than preview fails.
+- [ ] Scaffolded UI follows the approved plan's regions, brand color, density, and sample content, with real library primitives, webfont, motion, dark mode, and imagery.
 
 ---
 
