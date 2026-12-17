@@ -24,7 +24,7 @@ suite('Frontend preview workflow', function () {
     const disposedPanels = new Set<vscode.WebviewPanel>();
     const previewStates: unknown[] = [];
     const chatSubmissions: { mode: unknown; query: string }[] = [];
-    const nextStepsListeners: Array<(message: unknown) => unknown> = [];
+    const progressListeners: Array<(message: unknown) => unknown> = [];
     let api: TestApi;
     let fixture: string;
     let workspaceRoot: vscode.Uri;
@@ -174,10 +174,10 @@ suite('Frontend preview workflow', function () {
             const panel = realCreateWebviewPanel(...args);
             panels.push(panel);
             panel.onDidDispose(() => disposedPanels.add(panel));
-            if (args[0] === 'react-webview-scaffoldNextStepsView') {
+            if (args[0] === 'react-webview-loadingView') {
                 const realOnDidReceiveMessage = panel.webview.onDidReceiveMessage.bind(panel.webview);
                 replace(panel.webview, 'onDidReceiveMessage', (listener: (message: unknown) => unknown, ...rest: unknown[]) => {
-                    nextStepsListeners.push(listener);
+                    progressListeners.push(listener);
                     return realOnDidReceiveMessage(listener, ...rest as []);
                 });
             }
@@ -194,7 +194,7 @@ suite('Frontend preview workflow', function () {
 
     setup(async function () {
         chatSubmissions.length = 0;
-        nextStepsListeners.length = 0;
+        progressListeners.length = 0;
         previewStates.length = 0;
         disposedPanels.clear();
         failChat = false;
@@ -281,35 +281,35 @@ suite('Frontend preview workflow', function () {
         assert.match(await readPlan(), /\*\*Status\*\*: In Progress/);
     });
 
-    test('offers the preview as a post-integration next step without closing the next steps', async function () {
-        await vscode.commands.executeCommand('copilotOnRails.openScaffoldNextStepsView');
-        const nextSteps = panels.find((panel) => panel.viewType === 'react-webview-scaffoldNextStepsView');
-        assert.ok(nextSteps);
-        assert.match(nextSteps.webview.html, /hasFrontend(?:"|%22)(?::|%3A)true/);
+    test('offers the preview as an option once scaffolding hands off to integration', async function () {
+        await api.testing.copilotIntegration.start({});
+        const progressPanel = panels.find((panel) => panel.viewType === 'react-webview-loadingView');
+        assert.ok(progressPanel);
+        assert.match(progressPanel.webview.html, /showFrontendPreview(?:"|%22)(?::|%3A)true/);
         assert.ok(!panels.some((panel) => panel.viewType === 'react-webview-frontendPreviewView'));
+        assert.strictEqual(chatSubmissions.length, 1);
 
-        for (const listener of nextStepsListeners) {
-            listener({ command: 'scaffoldNextStepSelected', action: 'previewFrontend' });
+        for (const listener of progressListeners) {
+            listener({ command: 'previewFrontend' });
         }
         await waitForPreview();
-        assert.ok(!disposedPanels.has(nextSteps), 'Previewing must keep the next steps available');
-        assert.deepStrictEqual(chatSubmissions, []);
+        assert.ok(!disposedPanels.has(progressPanel), 'Previewing must not close integration progress');
+        assert.strictEqual(chatSubmissions.length, 1);
     });
 
-    test('hides the preview next step when no frontend can be discovered', async function () {
+    test('hides the preview option when no frontend can be discovered', async function () {
         const defaultFolder = path.join(workspaceRoot.fsPath, 'services', 'web');
         const hiddenDefault = path.join(workspaceRoot.fsPath, 'services', 'web-hidden');
         await renameWithRetry(defaultFolder, hiddenDefault);
         try {
-            await vscode.commands.executeCommand('copilotOnRails.openScaffoldNextStepsView');
-            const nextSteps = panels.find((panel) => panel.viewType === 'react-webview-scaffoldNextStepsView');
-            assert.ok(nextSteps);
-            assert.match(nextSteps.webview.html, /hasFrontend(?:"|%22)(?::|%3A)false/);
+            await api.testing.copilotIntegration.start({});
+            const progressPanel = panels.find((panel) => panel.viewType === 'react-webview-loadingView');
+            assert.ok(progressPanel);
+            assert.match(progressPanel.webview.html, /showFrontendPreview(?:"|%22)(?::|%3A)false/);
         } finally {
             await fs.rename(hiddenDefault, defaultFolder);
         }
     });
-
     test('confines preview folders and their manifests to the workspace', async function () {
         assert.strictEqual(resolveWorkspaceFrontendFolder(workspaceRoot, 'services/web').kind, 'found');
         assert.strictEqual(resolveWorkspaceFrontendFolder(workspaceRoot, '../outside').kind, 'unsafe');

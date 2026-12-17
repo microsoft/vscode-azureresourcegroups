@@ -22,7 +22,7 @@ export const openScaffoldNextStepsViewTool: CopilotTool<z.ZodVoid, typeof Unspec
     execute: async (_, extras) => {
         return await callWithTelemetryAndErrorHandling(`mcpTool/${openScaffoldNextStepsViewToolName}/execute`, async (context: IActionContext) => {
             return await callWithDiagnosticsAndTelemetryHandling(context, { type: 'mcpTool', name: openScaffoldNextStepsViewToolName, extras }, async (corContext) => {
-                await openScaffoldNextStepsView(corContext);
+                openScaffoldNextStepsView(corContext);
                 return { message: 'Opened the Next Steps view.' };
             });
         }) ?? {

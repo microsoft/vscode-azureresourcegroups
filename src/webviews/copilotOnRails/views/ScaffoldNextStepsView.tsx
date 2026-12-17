@@ -3,13 +3,12 @@
  *  Licensed under the MIT License. See License.md in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { useConfiguration, WebviewContext } from '@microsoft/vscode-azext-webview/webview';
+import { WebviewContext } from '@microsoft/vscode-azext-webview/webview';
 import { useContext, type JSX } from 'react';
 import { StageProgress } from './components/StageProgress';
 import './styles/nextStepsView.scss';
-import { type ScaffoldNextStepsViewConfiguration } from './utils/viewConfigTypes';
 
-type ActionId = 'previewFrontend' | 'setupLocal' | 'deploy';
+type ActionId = 'setupLocal' | 'deploy';
 
 type ActionCardProps = {
     id: ActionId;
@@ -35,7 +34,6 @@ const ActionCard = ({ id, icon, title, description, onSelect }: ActionCardProps)
 );
 
 export const ScaffoldNextStepsView = (): JSX.Element => {
-    const config = useConfiguration<ScaffoldNextStepsViewConfiguration>();
     const { vscodeApi } = useContext(WebviewContext);
 
     const handleSelect = (action: ActionId) => {
@@ -51,16 +49,6 @@ export const ScaffoldNextStepsView = (): JSX.Element => {
                 </header>
 
                 <div className='nextStepsCards'>
-                    {config.hasFrontend && (
-                        <ActionCard
-                            id='previewFrontend'
-                            icon='preview'
-                            title='Preview the frontend'
-                            description='Start the frontend dev server and open the running app in VS Code. Optionally send UI feedback to Copilot.'
-                            onSelect={handleSelect}
-                        />
-                    )}
-
                     <ActionCard
                         id='setupLocal'
                         icon='terminal'

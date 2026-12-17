@@ -64,7 +64,7 @@ export async function resumeProjectWithCopilot(context: CopilotOnRailsContext): 
     // integrate chat, which already completed its work.
     if (state.phase === 'integrate' && await isIntegrationComplete()) {
         markSessionActiveInWindow();
-        await openScaffoldNextStepsView(context);
+        openScaffoldNextStepsView(context);
         return;
     }
 

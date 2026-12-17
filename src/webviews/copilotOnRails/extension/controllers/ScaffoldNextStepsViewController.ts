@@ -9,15 +9,13 @@ import { ViewColumn } from "vscode";
 import { copilotOnRailsCommandIds } from "../../../../commands/copilotOnRails/registerCopilotOnRailsCommands";
 import { ext } from "../../../../extensionVariables";
 import { callWithDiagnosticsAndTelemetryHandling, corId, setCorProp } from "../../../../utils/copilotOnRails/telemetryUtils";
-import { type ScaffoldNextStepsViewConfiguration } from "../../views/utils/viewConfigTypes";
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
-import { openFrontendPreviewView } from "../openFrontendPreviewView";
 import { CopilotOnRailsWebviewController } from "./CopilotOnRailsWebviewController";
 
-type ScaffoldAction = 'previewFrontend' | 'setupLocal' | 'deploy';
+type ScaffoldAction = 'setupLocal' | 'deploy';
 
-export class ScaffoldNextStepsViewController extends CopilotOnRailsWebviewController<ScaffoldNextStepsViewConfiguration> {
-    constructor(initialConfig: ScaffoldNextStepsViewConfiguration) {
+export class ScaffoldNextStepsViewController extends CopilotOnRailsWebviewController<Record<string, never>> {
+    constructor(initialConfig: Record<string, never>) {
         super(
             ext.context,
             vscode.l10n.t("Next steps"),
@@ -43,11 +41,6 @@ export class ScaffoldNextStepsViewController extends CopilotOnRailsWebviewContro
                 setCorProp(corContext, 'action', action);
 
                 switch (action) {
-                    case 'previewFrontend':
-                        // Keep the next steps open so the user can still continue after previewing.
-                        actionContext.errorHandling.suppressDisplay = false;
-                        await openFrontendPreviewView(corContext);
-                        return;
                     case 'setupLocal':
                         this.panel.dispose();
                         await vscode.commands.executeCommand(
@@ -68,7 +61,7 @@ export class ScaffoldNextStepsViewController extends CopilotOnRailsWebviewContro
     }
 
     /** Push a new config into the running webview. */
-    updateConfig(config: ScaffoldNextStepsViewConfiguration): void {
+    updateConfig(config: Record<string, never>): void {
         void this.panel.webview.postMessage({ command: 'updateScaffoldNextStepsState', data: config });
     }
 }

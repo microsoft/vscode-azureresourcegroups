@@ -85,12 +85,11 @@ flowchart TD
         Gen["Generate frontend/backend/db"] --> Handoff["Write integration plan"]
     end
 
-    Gen -.-> Preview["Optional frontend preview"]
+    Handoff -.->|"offered at hand-off"| Preview["Optional frontend preview"]
     Scaffold -->|"start_project_integrate"| Integrate
 
     subgraph Integrate["3 · azure-project-integrate"]
         Wire["Wire to live data + migrations"] --> Smoke["Smoke-test end-to-end"] --> Next1["Next Steps view"]
-        Next1 -.-> Preview["Optional frontend preview"]
     end
 
     Next1 -->|"start_local_development"| Debug
@@ -284,28 +283,15 @@ The **`azure-project-integrate`** agent runs in a fresh session and reads `.azur
 - **Smoke‑tests the backend** so every endpoint responds.
 - Runs the frontend and backend together end‑to‑end.
 
-Python dependency checks, source compilation, and migrations use the same selected venv. Integration
-starts the local Functions host in that environment, verifies registered routes and real responses, and
-checks frontend CORS/storage configuration. A successful container fallback does not prove local Python
-debugging works.
-
-When done it opens the **Scaffold Next Steps** view — a "What's next?" card that drives the next hand‑off
-(set up **Local Development**, or **Deploy**). When a frontend project is found, the view also offers
-**Preview the frontend**.
-
-> 📷 *Screenshot needs refresh: the Next Steps view can now show a Preview the frontend card.*
-
-<p align="center">
-  <img src="images/copilot-create-project/07-scaffold-next-steps.png" alt="Scaffold Next Steps view" />
-</p>
-
 ### Optional frontend preview
 
-**Preview the frontend** starts the frontend dev server and renders the running app, with live data, in an
-iframe. The Next Steps view stays open so you can continue afterward. The same preview is also available
-at any time from **Azure: Open Frontend Preview** in the Command Palette; if the frontend folder cannot be
-discovered, select it within the current workspace when prompted. You can send optional UI feedback to
-Copilot from the view; changes hot-reload in the preview.
+When scaffolding hands off, the **Integrating your frontend…** progress view offers **Preview the frontend**
+if a frontend project is found. It's an option, like starting integration, but integration doesn't wait for
+it. Choosing it starts the frontend dev server and renders the running app in an iframe; the progress view
+stays open behind it. The preview shows the app's current data source: mock data until integration swaps in
+live data. The same preview is also available at any time from **Azure: Open Frontend Preview** in the
+Command Palette; if the frontend folder cannot be discovered, select it within the current workspace when
+prompted. You can send optional UI feedback to Copilot from the view; changes hot-reload in the preview.
 
 The preview supports HTTP and HTTPS web addresses, including remote port-forwarded addresses. If the
 dev server provides an unsupported address or one containing a username or password, the preview shows
@@ -321,6 +307,20 @@ an error instead of loading the app.
 > The Frontend preview starts and owns its dev server. Another server on the same port can leave the preview
 > stuck on *"Starting…"* even though the app loads in a normal browser. Stop other dev servers for the
 > frontend, or choose a free port, before opening the preview.
+
+### Verification and next steps
+
+Python dependency checks, source compilation, and migrations use the same selected venv. Integration
+starts the local Functions host in that environment, verifies registered routes and real responses, and
+checks frontend CORS/storage configuration. A successful container fallback does not prove local Python
+debugging works.
+
+When done it opens the **Scaffold Next Steps** view — a "What's next?" card that drives the next hand‑off
+(set up **Local Development**, or **Deploy**).
+
+<p align="center">
+  <img src="images/copilot-create-project/07-scaffold-next-steps.png" alt="Scaffold Next Steps view" />
+</p>
 
 ## Stage 6 — Local development (debug)
 
@@ -518,7 +518,7 @@ the run's two-hour limit passes. The workspace restores its own Agent Host defau
 | **Requirements** view | `copilotOnRails.openRequirementsView` | `open_requirements_view` | Answer per‑service + shared questions; **Submit**. |
 | **Plan preview** view | `copilotOnRails.openScaffoldPlanView` | `open_plan_view` | Review the technical plan and design colors; request changes or **Approve**. Legacy projects can show existing UI previews. |
 | **Frontend preview** | `copilotOnRails.openFrontendPreviewView` | `open_frontend_preview_view` | Optionally inspect the running app and send UI feedback; integration does not wait for it. |
-| **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (frontend preview when a frontend exists / local dev / deploy). |
+| **Scaffold Next Steps** view | `copilotOnRails.openScaffoldNextStepsView` | `open_scaffold_next_steps_view` | Post‑integration "What's next?" (local dev / deploy). |
 | **Debug plan** view | `copilotOnRails.openDebugPlanView` | `open_local_plan_view` | Review the local debug configuration; approve. |
 | **Debug Next Steps** view | `copilotOnRails.openDebugNextStepsView` | `open_local_next_steps_view` | Post‑debug "What's next?" (deploy / run tests). |
 | **Deployment plan** view | `copilotOnRails.openDeploymentPlanView` | `open_deploy_plan_view` | Review the deployment plan; approve. |

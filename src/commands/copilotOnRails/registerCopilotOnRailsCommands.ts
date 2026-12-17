@@ -13,7 +13,7 @@ import { callWithDiagnosticsAndTelemetryHandling, corId } from '../../utils/copi
 import { createProjectWithCopilot } from '../../webviews/copilotOnRails/extension/createProjectWithCopilot';
 import { openDeploymentPlanViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeploymentPlanView';
 import { openDeployResultViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openDeployResultView';
-import { openFrontendPreviewView } from '../../webviews/copilotOnRails/extension/openFrontendPreviewView';
+import { hasDiscoverableFrontend, openFrontendPreviewView } from '../../webviews/copilotOnRails/extension/openFrontendPreviewView';
 import { openLocalDevNextStepsView } from '../../webviews/copilotOnRails/extension/openLocalDevNextStepsView';
 import { openLocalPlanViewFromWorkspace } from '../../webviews/copilotOnRails/extension/openLocalPlanView';
 import { reopenLoadingView } from '../../webviews/copilotOnRails/extension/openLoadingView';
@@ -85,6 +85,7 @@ export async function startProjectIntegrateCommand(context: CopilotOnRailsContex
         title: l10n.t('Integrating your frontend…'),
         message: l10n.t('Copilot is wiring the frontend to your backend services. For progress please view the Copilot chat.'),
         showNeedHelp: true,
+        showFrontendPreview: await hasDiscoverableFrontend(),
     });
     if (launched && statusEquals(await readProjectPlanStatus(PROJECT_PLAN_FILE_GLOB), ProjectPlanStatus.awaitingIntegration)) {
         if (!(await writeProjectPlanStatus(PROJECT_PLAN_FILE_GLOB, ProjectPlanStatus.integrating))) {

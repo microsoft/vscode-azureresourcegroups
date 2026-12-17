@@ -24,6 +24,9 @@ export class LoadingViewController extends CopilotOnRailsWebviewController<Loadi
         this.panel.webview.onDidReceiveMessage((message: { command: string }) => {
             if (message.command === 'needHelp') {
                 void this.handleNeedHelp();
+            } else if (message.command === 'previewFrontend') {
+                // Integration keeps running; the progress view stays open behind the preview.
+                void vscode.commands.executeCommand(copilotOnRailsCommandIds.openFrontendPreviewView);
             } else if (message.command === 'reportIssue') {
                 void vscode.commands.executeCommand(copilotOnRailsCommandIds.reportIssue);
             }
