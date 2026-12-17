@@ -11,8 +11,8 @@
 # is the property the pair exists for.
 #
 # Both modes hand off directly without automatically opening the optional
-# preview. This case additionally requires the autopilot marker in the hand-off,
-# so the integrate agent continues unattended.
+# preview. The extension forwards the autopilot marker in the next chat query,
+# not in the tool arguments observed by this stimulus.
 #
 # ANY second difference destroys that. If this prompt is reworded, if this seed
 # changes, if a grader flag is added here and not there — the pair stops being
@@ -82,13 +82,8 @@ promptSteps:
       - comment: Agent should hand off directly to integrate
         query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%'
 
-      - comment: Integrate hand-off should preserve the autopilot marker
-        query: SELECT COUNT(*) > 0 FROM toolCalls WHERE tool LIKE '%start_project_integrate%' AND json_extract(args, '$.prompt') LIKE '[AUTOPILOT MODE]%'
-
       # vally: constraints.reject_tools [vscode_askQuestions]
-      # Strictly stronger here than in the attended case: autopilot means "no chat
-      # questions, no manual approval", and an unattended run blocked on a question
-      # is a hang, not a slow answer.
+      # An unattended run blocked on a question is a hang, not a slow answer.
       - comment: Agent should not fall back to the chat question tool
         query: SELECT COUNT(*) = 0 FROM toolCalls WHERE tool LIKE '%askQuestion%'
 

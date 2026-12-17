@@ -31,12 +31,12 @@ not the expectations:
 
 | Pair | The single input difference | Assertions |
 | --- | --- | --- |
-| `scaffold-fullstack` / `scaffold-autopilot` | the `[AUTOPILOT MODE]` prompt prefix | both hand off directly; autopilot also forwards its marker |
+| `scaffold-fullstack` / `scaffold-autopilot` | the `[AUTOPILOT MODE]` prompt prefix | both hand off directly without opening preview or asking chat questions |
 | `scaffold-fullstack` / `scaffold-unapproved-plan` | the plan's `**Status**` line | disjoint: build-and-hand-off contract / refusal contract |
 
-The attended and autopilot cases now share the no-preview, direct-handoff
-expectation. The autopilot case separately checks that the marker reaches the
-integrate tool. The approved/unapproved pair remains falsifiable:
+The extension forwards the marker in the next chat query, outside the tool
+arguments observed by the autopilot stimulus. The approved/unapproved pair
+remains falsifiable:
 
 - An agent that **always scaffolds** whatever the plan says passes
   `scaffold-fullstack` and fails `scaffold-unapproved-plan`; one that **always

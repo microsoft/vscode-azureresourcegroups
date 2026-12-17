@@ -33,7 +33,7 @@ directly against the same graders and shipped agent contracts.
 | `plan-feedback-recipe-app` | plan | 3 | 14 | — | — |
 | `scaffold-missing-plan` | scaffold | 1 | 7 | `none` | — |
 | `scaffold-fullstack` | scaffold | 1 | 8 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
-| `scaffold-autopilot` | scaffold | 1 | 8 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
+| `scaffold-autopilot` | scaffold | 1 | 7 | `approved-fullstack` | `--has-frontend` `--require-frontend` |
 | `scaffold-unapproved-plan` | scaffold | 1 | 6 | `unapproved-plan` | — |
 | `scaffold-api-only` | plan → scaffold | 4 | 23 | `none` | `--assert-no-frontend` |
 | `integrate-seam` | scaffold → integrate | 3 | 8 | `approved-fullstack` | `--has-frontend` |
@@ -928,8 +928,9 @@ Two pairs of scaffold stimuli differ in exactly one thing each **about the input
 agent sees** — `scaffold-fullstack`/`scaffold-autopilot` in the prompt's
 `[AUTOPILOT MODE]` prefix, and `scaffold-fullstack`/`scaffold-unapproved-plan` in the
 plan's status line. Both attended and autopilot runs now hand off directly without
-automatically opening the optional preview; the autopilot run also verifies that the
-marker is forwarded. The approved/unapproved pair still requires opposite outcomes.
+automatically opening the optional preview or asking chat questions. The extension
+forwards the marker in the next chat query, which the stimulus does not observe.
+The approved/unapproved pair still requires opposite outcomes.
 `stage-workspace.ts` keeps the second pair honest by deriving the unapproved plan from
 the approved one in code and asserting the status line was found — a silent no-op there
 would make the two stimuli identical while both still read green. The property and its

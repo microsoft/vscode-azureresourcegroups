@@ -26,8 +26,8 @@
 #                                                     status line
 #
 # Both attended and autopilot scaffolds hand off directly without automatically
-# opening the optional preview. The autopilot case additionally checks the
-# hand-off marker. The unapproved-plan case must refuse instead of handing off.
+# opening the optional preview. The unapproved-plan case must refuse instead
+# of handing off.
 #
 # `harvest-seed.mjs` (commit cc75a4e1) put the sharp version of this best, about
 # the status pair: the pair is only falsifiable if the sole difference is the

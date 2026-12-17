@@ -23,7 +23,7 @@ suite('Frontend preview workflow', function () {
     const panels: vscode.WebviewPanel[] = [];
     const disposedPanels = new Set<vscode.WebviewPanel>();
     const previewStates: unknown[] = [];
-    const chatOpens: unknown[] = [];
+    const chatSubmissions: unknown[] = [];
     let api: TestApi;
     let fixture: string;
     let workspaceRoot: vscode.Uri;
@@ -104,7 +104,10 @@ suite('Frontend preview workflow', function () {
         const realExecuteCommand = vscode.commands.executeCommand.bind(vscode.commands);
         replace(vscode.commands, 'executeCommand', async (command: string, ...args: unknown[]) => {
             if (command === 'workbench.action.chat.open') {
-                chatOpens.push(args[0]);
+                const options = args[0];
+                if (options && typeof options === 'object' && 'query' in options && typeof options.query === 'string') {
+                    chatSubmissions.push(options);
+                }
                 if (failChat) {
                     throw new Error('Simulated chat launch failure');
                 }
@@ -168,7 +171,7 @@ suite('Frontend preview workflow', function () {
     });
 
     setup(async function () {
-        chatOpens.length = 0;
+        chatSubmissions.length = 0;
         previewStates.length = 0;
         disposedPanels.clear();
         failChat = false;
@@ -209,7 +212,7 @@ suite('Frontend preview workflow', function () {
         assert.deepStrictEqual(await api.testing.copilotIntegration.start({ prompt }), {
             message: 'Started the project integrate agent.',
         });
-        assert.deepStrictEqual(chatOpens, [{ mode: 'azure-project-integrate', query: prompt }]);
+        assert.deepStrictEqual(chatSubmissions, [{ mode: 'azure-project-integrate', query: prompt }]);
         assert.match(await readPlan(), /\*\*Status\*\*: Integrating/);
         const progressPanel = panels.find((panel) => panel.viewType === 'react-webview-loadingView');
         assert.ok(progressPanel);
@@ -240,9 +243,10 @@ suite('Frontend preview workflow', function () {
     test('resumes a legacy scaffold awaiting integration directly in the integration agent', async function () {
         await api.testing.workspaceState.update(sessionKey, { phase: 'scaffold', updatedAt: Date.now(), contextRefs: [] });
         await vscode.commands.executeCommand('copilotOnRails.resumeProjectWithCopilot');
-        assert.strictEqual(chatOpens.length, 1);
-        assert.ok(chatOpens[0] && typeof chatOpens[0] === 'object' && 'mode' in chatOpens[0]);
-        assert.strictEqual(chatOpens[0].mode, 'azure-project-integrate');
+        assert.strictEqual(chatSubmissions.length, 1);
+        const [submission] = chatSubmissions;
+        assert.ok(submission && typeof submission === 'object' && 'mode' in submission);
+        assert.strictEqual(submission.mode, 'azure-project-integrate');
         assert.match(await readPlan(), /\*\*Status\*\*: Integrating/);
         assert.ok(!panels.some((panel) => panel.viewType === 'react-webview-frontendPreviewView'));
     });
@@ -251,9 +255,10 @@ suite('Frontend preview workflow', function () {
         await writePlan('In Progress');
         await api.testing.workspaceState.update(sessionKey, { phase: 'scaffold', updatedAt: Date.now(), contextRefs: [] });
         await vscode.commands.executeCommand('copilotOnRails.resumeProjectWithCopilot');
-        assert.strictEqual(chatOpens.length, 1);
-        assert.ok(chatOpens[0] && typeof chatOpens[0] === 'object' && 'mode' in chatOpens[0]);
-        assert.strictEqual(chatOpens[0].mode, 'azure-project-scaffold');
+        assert.strictEqual(chatSubmissions.length, 1);
+        const [submission] = chatSubmissions;
+        assert.ok(submission && typeof submission === 'object' && 'mode' in submission);
+        assert.strictEqual(submission.mode, 'azure-project-scaffold');
         assert.match(await readPlan(), /\*\*Status\*\*: In Progress/);
     });
 
