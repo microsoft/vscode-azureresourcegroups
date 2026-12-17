@@ -23,7 +23,7 @@ suite('Frontend preview workflow', function () {
     const panels: vscode.WebviewPanel[] = [];
     const disposedPanels = new Set<vscode.WebviewPanel>();
     const previewStates: unknown[] = [];
-    const chatSubmissions: unknown[] = [];
+    const chatSubmissions: { mode: unknown; query: string }[] = [];
     let api: TestApi;
     let fixture: string;
     let workspaceRoot: vscode.Uri;
@@ -106,7 +106,7 @@ suite('Frontend preview workflow', function () {
             if (command === 'workbench.action.chat.open') {
                 const options = args[0];
                 if (options && typeof options === 'object' && 'query' in options && typeof options.query === 'string') {
-                    chatSubmissions.push(options);
+                    chatSubmissions.push({ mode: 'mode' in options ? options.mode : undefined, query: options.query });
                 }
                 if (failChat) {
                     throw new Error('Simulated chat launch failure');
@@ -244,9 +244,7 @@ suite('Frontend preview workflow', function () {
         await api.testing.workspaceState.update(sessionKey, { phase: 'scaffold', updatedAt: Date.now(), contextRefs: [] });
         await vscode.commands.executeCommand('copilotOnRails.resumeProjectWithCopilot');
         assert.strictEqual(chatSubmissions.length, 1);
-        const [submission] = chatSubmissions;
-        assert.ok(submission && typeof submission === 'object' && 'mode' in submission);
-        assert.strictEqual(submission.mode, 'azure-project-integrate');
+        assert.strictEqual(chatSubmissions[0]?.mode, 'azure-project-integrate');
         assert.match(await readPlan(), /\*\*Status\*\*: Integrating/);
         assert.ok(!panels.some((panel) => panel.viewType === 'react-webview-frontendPreviewView'));
     });
@@ -256,9 +254,7 @@ suite('Frontend preview workflow', function () {
         await api.testing.workspaceState.update(sessionKey, { phase: 'scaffold', updatedAt: Date.now(), contextRefs: [] });
         await vscode.commands.executeCommand('copilotOnRails.resumeProjectWithCopilot');
         assert.strictEqual(chatSubmissions.length, 1);
-        const [submission] = chatSubmissions;
-        assert.ok(submission && typeof submission === 'object' && 'mode' in submission);
-        assert.strictEqual(submission.mode, 'azure-project-scaffold');
+        assert.strictEqual(chatSubmissions[0]?.mode, 'azure-project-scaffold');
         assert.match(await readPlan(), /\*\*Status\*\*: In Progress/);
     });
 
