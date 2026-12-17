@@ -99,13 +99,13 @@ All scaffold quality work (frontend preview verification, backend services, `.az
 
 Every Step 1 (Frontend) command—`npm install`, framework build, scaffolder—MUST set frontend-folder `cwd` (typically `services/web/`) in same terminal call. Each `run_in_terminal` may start at workspace root; never rely on prior `cd`. Prefer `cwd` or cross-platform `npm --prefix services/web run <script>`. Avoid bash/PowerShell-fragile `cd services/web && <command>` when alternatives exist. Only frontend verification: framework build via `npm --prefix services/web run build`.
 
-### No UX approval prompt during scaffolding
+### Use the approved design contract during scaffolding
 
-User approves UI **once** during planning through planner's HTML/CSS mock-up in `.azure/.preview-temp/`. Use `.azure/.preview-temp/*.html` as visual reference (layout regions, palette, density); translate into real `Component Library` primitives per [frontend-quality-bar.md](.github/agents/azure-project-scaffold/references/frontend-quality-bar.md).
+The approved plan's **Design System & UI** section supplies the component library, layout, palette, style, and sample content. Implement it with real `Component Library` primitives per [frontend-quality-bar.md](.github/agents/azure-project-scaffold/references/frontend-quality-bar.md); do not ask for a separate UX approval during generation.
 
 ### Clean up the HTML preview at the end (Step 11)
 
-`.azure/.preview-temp/` is throwaway mock-up; **never** commit with scaffold. Step 11 (Wrap Up): delete entire `.azure/.preview-temp/` using cross-platform command, e.g. `node -e "require('fs').rmSync('.azure/.preview-temp', {recursive: true, force: true})"`. Do **not** directly use `rm -rf` (bash-only) or `Remove-Item -Recurse -Force` (PowerShell-only): not portable across Windows / macOS / Linux. See "Cross-platform command discipline" in [instructions.md](.github/agents/azure-project-scaffold/instructions.md).
+Legacy projects may have a throwaway `.azure/.preview-temp/` mock-up; **never** commit it with scaffold. At Step 11 (Wrap Up), delete it if present using a cross-platform command, e.g. `node -e "require('fs').rmSync('.azure/.preview-temp', {recursive: true, force: true})"`. The folder may be absent. Do **not** directly use `rm -rf` (bash-only) or `Remove-Item -Recurse -Force` (PowerShell-only): not portable across Windows / macOS / Linux. See "Cross-platform command discipline" in [instructions.md](.github/agents/azure-project-scaffold/instructions.md).
 
 ---
 

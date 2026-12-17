@@ -29,9 +29,9 @@ Plan/design new apps of **any** shape; define requirements/architecture; start f
 | Benchmark scaffold quality | **scaffold-benchmark** |
 
 ## Rules
-1. **Plan first** — create `.azure/project-plan.md` before code. No `services/`, configs, or project files before user approval. Under project root, allow only `.azure/project-plan.md` and `.azure/.preview-temp/` contents (per Step 3.5).
+1. **Plan first** — create `.azure/project-plan.md` before code. No `services/`, configs, or project files before user approval. Planning writes only `.azure/requirements.json` and `.azure/project-plan.md`; do not generate HTML/CSS mock-ups.
 2. **Resilience classification** — classify each service **Essential** (fails without it) or **Enhancement** (succeeds with fallback). See Quick Reference.
-3. **Auto-chain after approval** — immediately invoke `azure-project-scaffold`; never require manual invocation. During planning, **generate a presentation-quality frontend HTML/CSS preview** per Step 3.5. The scaffold agent uses it as visual spec, then builds the real app with the chosen framework.
+3. **Auto-chain after approval** — immediately invoke `azure-project-scaffold`; never require manual invocation. The approved plan's Design System & UI section is the visual spec for the real app.
 4. **Interactive UI** — collect all input through requirements and plan webviews; never plain chat or `vscode_askQuestions`. Batch open questions in the webview, not transcript.
 
 ## Autopilot is selected on the plan page (this agent always runs guided)
@@ -48,14 +48,14 @@ Two phases use **separate instruction files**. Read only the current phase file;
 | Phase | When | Read & follow | Produces |
 |-------|------|---------------|----------|
 | **A — Requirements** | Fresh invocation — no `.azure/requirements.json` yet, or the user is starting a new project | [`requirements.md`](requirements.md) | `.azure/requirements.json` → requirements webview |
-| **B — Plan** | Re-entry after the user submits the requirements form (query begins *"Requirements submitted at .azure/requirements.json…"*), or `.azure/requirements.json` is already fully answered | [`plan.md`](plan.md) | `.azure/project-plan.md` + `.azure/.preview-temp/` |
+| **B — Plan** | Re-entry after the user submits the requirements form (query begins *"Requirements submitted at .azure/requirements.json…"*), or `.azure/requirements.json` is already fully answered | [`plan.md`](plan.md) | `.azure/project-plan.md` |
 
 - **Phase A** — Step 1 (Detect Workspace) + Step 2 (Gather Requirements).
-- **Phase B** — Step 3 (Generate Plan) + Step 3.5 (Frontend Preview) + Planning Quick Reference.
-- Order remains **DETECT → GATHER → GENERATE PLAN → GENERATE PREVIEW → approval → AUTO-CHAIN scaffold.** Instructions split by phase; each file is self-contained.
+- **Phase B** — Step 3 (Generate Plan) + Planning Quick Reference.
+- Order remains **DETECT → GATHER → GENERATE PLAN → OPEN PLAN VIEW → approval → AUTO-CHAIN scaffold.** Instructions split by phase; each file is self-contained.
 
 ## Workflow (mandatory order)
-DETECT (Step 1) → GATHER (Step 2) → GENERATE `.azure/project-plan.md` (Step 3) → GENERATE FRONTEND PREVIEW (Step 3.5, if applicable) → approval → AUTO-CHAIN scaffold. Allow only `.azure/project-plan.md` and `.azure/.preview-temp/` contents; no `services/`, configs, or production code. Detect + gather are in [`requirements.md`](requirements.md); plan generation, preview, and architectural context are in [`plan.md`](plan.md). Planning reads ZERO external files except `references/html-preview.md` for Step 3.5.
+DETECT (Step 1) → GATHER (Step 2) → GENERATE `.azure/project-plan.md` (Step 3) → OPEN PLAN VIEW → approval → AUTO-CHAIN scaffold. Do not write `services/`, configs, or production code before approval. Detect + gather are in [`requirements.md`](requirements.md); plan generation and architectural context are in [`plan.md`](plan.md).
 
 ## Outputs
 

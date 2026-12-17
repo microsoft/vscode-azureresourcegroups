@@ -23,9 +23,8 @@ export async function prepareAgentWorkspace(repoRoot: string, workspace: string)
     await Promise.all([
         fs.mkdir(destinationRoot, { recursive: true }),
         // The production create flow writes .azure/.pending-create before launching
-        // the planning agent, and VS Code's create_file creates nested preview
-        // parents automatically. The SDK evaluation create tool does neither.
-        fs.mkdir(path.join(workspace, '.azure', '.preview-temp'), { recursive: true }),
+        // the planning agent; the evaluation still needs the artifact's parent.
+        fs.mkdir(path.join(workspace, '.azure'), { recursive: true }),
     ]);
     for (const folder of instructionFolders) {
         await fs.cp(path.join(sourceRoot, folder), path.join(destinationRoot, folder), {
