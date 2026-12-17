@@ -337,8 +337,8 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
                 void this.panel.webview.postMessage({ command: 'prerequisitesRefreshing' });
 
                 const query = autopilot
-                    ? 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Prerequisites tables and update the plan file with the current results.'
-                    : 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Run Prerequisites table only and update the plan file with the current results.';
+                    ? 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Prerequisites tables and update the plan file with the current results. The plan view is already open and reloads from the plan file, so do not call `open_plan_view`.'
+                    : 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Run Prerequisites table only and update the plan file with the current results. The plan view is already open and reloads from the plan file, so do not call `open_plan_view`.';
 
                 await vscode.commands.executeCommand('workbench.action.chat.open', await buildChatOpenOptions(context, {
                     mode: 'azure-project-plan',

@@ -80,6 +80,8 @@ At the scaffold approval gate - as soon as `prepare-plan.json` is written and be
 
 Example call: `record_deploy_prerequisites({ tools: [{ id: "azd", installed: true, version: "1.9.2" }, { id: "az", installed: false }] })`
 
+A turn that begins `Re-check the deployment prerequisites only` comes from the plan view's refresh button. Repeat steps 1-2 and stop; do not call `open_deploy_plan_view` or repeat the approval gate, because `record_deploy_prerequisites` updates the open view.
+
 ## Hard boundaries
 
 - **The instructions are self-contained — do not hand off to any other Azure skill or agent.** This custom agent is named `azure-deploy`, and its implementation is the self-contained pipeline in [`instructions.md`](.github/agents/azure-deploy/instructions.md).
