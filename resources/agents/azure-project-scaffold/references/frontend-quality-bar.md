@@ -336,6 +336,6 @@ Run this 12-item yes/no list for **each generated page**. Any "no": page unfinis
 8. Do density + corner radius tokens reflect Section 6's `Style Direction:` (playful → larger radii; professional → tighter)?
 9. All primary CTAs name action (`Save changes`, `Create project`), never generic `Submit` / `OK` / `Continue`?
 10. Brand ramp derives from Section 6 `primary` (16-step / theme-provider-driven), shared by both themes?
-11. Page **matches or exceeds** approved static preview: same regions and content plus real library elevation, motion, webfont, imagery; clearly preview brought to life, never worse than mock?
+11. Page implements approved plan Section 6 (Design System & UI): palette, typography, layout regions, content, plus real library elevation, motion, webfont, imagery?
 12. Every region **uses real library primitive** (no zero-effort `<div className="card">Card 1</div>` wireframe stubs)? Bespoke domain components (polaroid frames, ticket stubs, gallery tiles, chat bubbles) are **encouraged** when wrapping or extending real library primitive with real content + imagery. Ban empty placeholder `<div>`s re-skinning wireframe, not domain art direction.
 13. Every media-bearing entity renders **real image** from mock-data image URL, not empty tinted surface or solid-color block?

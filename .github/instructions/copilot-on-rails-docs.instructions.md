@@ -56,7 +56,9 @@ Use this map from source area to the screenshot(s) it backs:
 | The launch / empty-folder / resume flow (`createProjectWithCopilot.ts`, `resume*`) | `02-empty-folder-prompt.png`, `11-resume-prompt.png` |
 | `CreateProjectView` (prompt + model picker) | `03-create-project-prompt.png` |
 | `RequirementsView` | `04-requirements-view.png` |
-| `ScaffoldPlanView` / plan preview (incl. UI preview cards) | `05-plan-preview.png` |
+| `ScaffoldPlanView` / plan preview | `05-plan-preview.png` |
+| `UiPreviewCard` palette strip and color editor | `05-plan-design-colors.png` |
+| `UiPreviewCard` legacy UI preview pages | `05-plan-preview-ui-cards.png` |
 | `FrontendPreviewView` (Approve UI) | `06-frontend-preview-approve-ui.png` |
 | `ScaffoldNextStepsView` | `07-scaffold-next-steps.png` |
 | `LocalPlanView` (debug plan) | `08-debug-plan-view.png` |

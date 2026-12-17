@@ -250,7 +250,7 @@ matching the selected runner.
 </p>
 
 <p align="center">
-  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI colors with side-by-side palette swatches" />
+  <img src="images/copilot-create-project/05-plan-design-colors.png" alt="Plan preview — Design System &amp; UI section with palette strip and editable color tokens" />
 </p>
 
 Legacy projects may also show an existing UI Preview card:
