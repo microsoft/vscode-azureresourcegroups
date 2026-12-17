@@ -63,6 +63,7 @@ Return JSON (≤500 tokens):
 ## Rules
 
 - ⛔ Paid ≠ unlimited — B1, Flex Consumption, Serverless all have per-subscription, per-region quotas (F1/Free are never selected — floor is B1)
+- ⛔ Flex Consumption (FC1): check region availability only, per `sku-quota-validation.md` § Per-Provider Scripts. Never query Microsoft.Quota with `FC1`. An offered region counts as `available: true`.
 - ⛔ Check BOTH limit AND current usage — `limit=1, usage=1` means FULL
 - ⛔ For PostgreSQL/MySQL: run offer restriction check per `sku-quota-validation.md` § Offer Restriction Check
 

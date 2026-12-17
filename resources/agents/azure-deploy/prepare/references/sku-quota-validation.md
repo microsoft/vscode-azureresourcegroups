@@ -43,6 +43,14 @@ $sub = '{subscriptionId}'; $sku = '{sku}'
 }
 ```
 
+**Functions Flex Consumption (FC1):** ⛔ Do NOT run the App Service script with `FC1`. Microsoft.Quota has no `FC1` entry and rejects it in every region with `InvalidResourceName`. Flex Consumption has no per-SKU instance quota. All Flex apps in a subscription and region share one memory quota (default 250 cores, 15 on Free Trial and Azure for Students). No public API reads that quota, and exceeding it throttles scale-out but does not block creating or deploying an app. So check only that the region offers Flex Consumption:
+```powershell
+$sub = '{subscriptionId}'
+$flex = az rest --method get --url "https://management.azure.com/subscriptions/$sub/providers/Microsoft.Web/geoRegions?sku=FlexConsumption&api-version=2024-11-01" --query "value[].name" -o tsv 2>$null | ForEach-Object { ($_ -replace '\s','').ToLower() }
+@('{userRegion}','{alt1}','{alt2}','{alt3}') | ForEach-Object { if ($flex -contains $_) { Write-Host "$_ : FC1 offered" } else { Write-Host "$_ : FC1 NOT offered" } }
+```
+The API returns display names (`West US 3`); the script normalizes them to region names (`westus3`). FC1 offered → AVAILABLE, with `limit` and `used` set to `null` and the note "Flex Consumption memory quota is shared per region and has no public API; not checked." in `assumptions[]`. FC1 not offered → BLOCKED for that region. ⛔ An unreadable Flex memory quota never blocks the plan and never counts as "unverified" quota.
+
 **Container Apps:** `/usages` gives usage+limit in one call:
 ```powershell
 az rest --method get --url "https://management.azure.com/subscriptions/$sub/providers/Microsoft.App/locations/{region}/usages?api-version=2024-03-01" --query "value[?name.value=='ManagedEnvironmentCount'].{used:currentValue, limit:limit}" -o json
