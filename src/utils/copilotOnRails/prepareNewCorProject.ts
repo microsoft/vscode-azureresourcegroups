@@ -14,8 +14,8 @@ import { getSystemInfo } from "./telemetryUtils";
  * Must be called *before* any new-project state is recorded to wipe any cached data.
  */
 export async function prepareNewCorProject(prompt: string): Promise<void> {
-    await clearCorWorkspaceState();
     await disableAutopilot();
+    await clearCorWorkspaceState();
     projectSubmissionState.reset();
 
     recordPrompt(prompt);

@@ -36,7 +36,7 @@ suite('Scaffold plan view in a browser', () => {
                             { token: 'accent', hex: '#654321', usage: 'Soft violet — badges' },
                             { token: 'surface', hex: '#fafafa', usage: 'Warm off-white background' },
                             { token: 'text', hex: '#111111', usage: 'Warm dark body text' },
-                            { token: '`muted`', hex: '#555555', usage: '' },
+                            { token: '`muted`', hex: '#555555', usage: '  ' },
                             { token: 'border', hex: '#dddddd', usage: 'Pale grey dividers' },
                         ],
                     },
@@ -119,6 +119,10 @@ suite('Scaffold plan view in a browser', () => {
                                         return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
                                     }),
                                 paletteLabels: [...document.querySelectorAll('.uiPreviewCard__paletteText')].map(element => element.textContent),
+                                paletteInputs: [...document.querySelectorAll('input[type=color]')].map(element => ({
+                                    value: element.value,
+                                    label: element.getAttribute('aria-label'),
+                                })),
                                 approveDisabled: [...document.querySelectorAll('button')]
                                     .find(button => button.textContent.includes('Approve Plan'))?.disabled,
                                 feedbackPresent: !!document.querySelector('[aria-label="Feedback"]'),
@@ -196,27 +200,35 @@ suite('Scaffold plan view in a browser', () => {
             'rgb(0, 0, 0)',
         ]);
         assert.ok(Array.isArray(result.sampleSwatchGeometry));
-        const [first, second] = result.sampleSwatchGeometry;
-        assert.ok(isJsonObject(first) && isJsonObject(second));
-        assert.ok(typeof first.height === 'number' && typeof first.width === 'number' && first.height > first.width);
-        assert.ok(typeof first.left === 'number' && typeof second.left === 'number');
-        assert.ok(second.left > first.left && second.left < first.left + first.width);
-        assert.strictEqual(second.top, first.top);
+        const [first, ...others] = result.sampleSwatchGeometry;
+        assert.ok(isJsonObject(first) && typeof first.left === 'number' && typeof first.width === 'number' && first.width > 0);
+        let right = first.left + first.width;
+        for (const swatch of others) {
+            assert.ok(isJsonObject(swatch) && typeof swatch.left === 'number' && typeof swatch.width === 'number');
+            assert.ok(Math.abs(swatch.left - right) < 1, 'swatches should meet without gaps or overlap');
+            assert.ok(Math.abs(swatch.width - first.width) < 1, 'swatches should have equal widths');
+            assert.strictEqual(swatch.top, first.top);
+            assert.strictEqual(swatch.height, first.height);
+            right = swatch.left + swatch.width;
+        }
         assert.deepStrictEqual(result.paletteLabels, [
-            'Primary actionsMain buttons, links, and active itemsprimary · #123456',
-            'HighlightsBadges, tags, and highlighted detailsaccent · #654321',
-            'BackgroundPage and card backgroundssurface · #FAFAFA',
-            'TextHeadings and body texttext · #111111',
+            'Primary actionsWarm coral — main buttonsprimary · #123456',
+            'HighlightsSoft violet — badgesaccent · #654321',
+            'BackgroundWarm off-white backgroundsurface · #FAFAFA',
+            'TextWarm dark body texttext · #111111',
             'Secondary textCaptions, hints, and timestampsmuted · #555555',
-            'BordersDividers, outlines, and card edgesborder · #DDDDDD',
+            'BordersPale grey dividersborder · #DDDDDD',
         ]);
+        assert.ok(Array.isArray(result.paletteInputs));
+        assert.deepStrictEqual(result.paletteInputs[1], { value: '#654321', label: 'Color for Highlights — Soft violet — badges' });
+        assert.deepStrictEqual(result.paletteInputs[4], { value: '#555555', label: 'Color for Secondary text — Captions, hints, and timestamps' });
         assert.strictEqual(result.feedbackPresent, true);
 
         const updated = await probe({ selector: 'input[type=color]', value: '#abcdef', waitMs: 600 });
         assert.ok(Array.isArray(updated.sampleSwatchColors));
         assert.strictEqual(updated.sampleSwatchColors[0], 'rgb(171, 205, 239)');
         assert.ok(Array.isArray(updated.paletteLabels));
-        assert.strictEqual(updated.paletteLabels[0], 'Primary actionsMain buttons, links, and active itemsprimary · #ABCDEF');
+        assert.strictEqual(updated.paletteLabels[0], 'Primary actionsWarm coral — main buttonsprimary · #ABCDEF');
         assert.ok(Array.isArray(updated.posted) && updated.posted.some(message =>
             isJsonObject(message) && message.command === 'persistPaletteColors'
             && Array.isArray(message.changes) && message.changes.some(change =>
@@ -277,6 +289,7 @@ suite('Scaffold plan view in a browser', () => {
                             { token: 'text', hex: '#1234', usage: 'Translucent text' },
                             { token: 'border', hex: '#11223344', usage: 'Translucent border' },
                             { token: 'untrusted-property', hex: '#ffffff', usage: 'Unknown token' },
+                            { token: 'primary', hex: '#ffff', usage: 'Save button' },
                         ],
                     }],
                 }],
@@ -290,6 +303,11 @@ suite('Scaffold plan view in a browser', () => {
         assert.ok(result.sampleSwatchColors[2] !== 'rgb(0, 0, 0)');
         assert.ok(result.sampleSwatchColors[3] !== 'rgb(0, 0, 0)');
         assert.strictEqual(result.sampleSwatchColors[4], 'rgb(255, 255, 255)');
+        assert.strictEqual(result.sampleSwatchColors[5], 'rgb(255, 255, 255)');
+        assert.ok(Array.isArray(result.sampleSwatchTextColors));
+        assert.strictEqual(result.sampleSwatchTextColors[5], 'rgb(0, 0, 0)');
+        assert.ok(Array.isArray(result.paletteInputs));
+        assert.deepStrictEqual(result.paletteInputs[5], { value: '#ffffff', label: 'Color for Primary actions — Save button' });
         assert.ok(Array.isArray(result.sampleSwatchStyles));
         const styles = result.sampleSwatchStyles.join(' ');
         assert.ok(styles.includes('rgba(') && !styles.includes('url(') && !styles.includes('untrusted-property'));

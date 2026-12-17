@@ -161,7 +161,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                     <div className='uiPreviewCard__colorSample' role='group' aria-label='Color palette sample'>
                         <span className='uiPreviewCard__sampleLabel'>Palette preview</span>
                         <ul className='uiPreviewCard__sampleSwatches' aria-label='Palette color swatches' tabIndex={0}>
-                            {palette.map((entry, index) => {
+                            {palette.map(entry => {
                                 const color = safeSampleHex(entry.hex);
                                 const role = describeColorRole(plainToken(entry.token));
                                 return (
@@ -171,7 +171,6 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                                         style={{
                                             backgroundColor: color,
                                             color: readableTextColor(color),
-                                            zIndex: index + 1,
                                         }}
                                         aria-label={`${role.label}: ${color.toUpperCase()}`}
                                     >
@@ -188,7 +187,7 @@ export const UiPreviewCard = ({ section, disabled, previewPages, previewStatus, 
                             const inputId = `palette-${entry.token.replace(/[^a-z0-9]+/gi, '-')}`;
                             const token = plainToken(entry.token);
                             const role = describeColorRole(token);
-                            const usage = role.usage;
+                            const usage = entry.usage.trim() || role.usage;
                             return (
                                 <li key={entry.token} className='uiPreviewCard__paletteItem'>
                                     <input
@@ -281,7 +280,7 @@ function cssVarForToken(token: string): string {
 
 /**
  * Coerce an arbitrary palette hex into the strict `#rrggbb` form that a native
- * `<input type="color">` requires: prepend `#`, expand `#rgb` shorthand, and
+ * `<input type="color">` requires: prepend `#`, expand `#rgb`/`#rgba` shorthand, and
  * drop any alpha channel. Falls back to black for unparseable values.
  */
 function normalizeHex(hex: string): string {
@@ -289,8 +288,8 @@ function normalizeHex(hex: string): string {
     if (!h.startsWith('#')) {
         h = `#${h}`;
     }
-    if (/^#[0-9a-fA-F]{3}$/.test(h)) {
-        h = `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`;
+    if (/^#[0-9a-fA-F]{3,4}$/.test(h)) {
+        h = h.slice(0, 4).replace(/[0-9a-f]/gi, digit => digit.repeat(2));
     }
     if (/^#[0-9a-fA-F]{8}$/.test(h)) {
         h = h.slice(0, 7);

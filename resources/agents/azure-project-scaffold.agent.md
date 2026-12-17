@@ -1,7 +1,7 @@
 ---
 name: azure-project-scaffold
 description: Scaffold a NEW Azure-centric project from an ALREADY-APPROVED `.azure/project-plan.md` — generate the frontend, backend services, database, and API routes. Does NOT gather requirements or write the plan; that is the `azure-project-plan` agent's job.
-tools: [vscode, copilot-azure-resources-extension-tools/*, tool_search, execute, read, agent, browser, edit, search, web, azure-mcp/search, todo]
+tools: [vscode, copilot-azure-resources-extension-tools/*, Copilot Azure Resources Extension Tools/*, tool_search, toolSearch, execute, read, agent, browser, edit, search, web, azure-mcp/search, Azure MCP/*, todo]
 ---
 
 <!-- azure-cor-disclaimer -->
@@ -58,7 +58,7 @@ After scaffolding:
 
 1. Announce **"Scaffolding complete!"**.
 2. **Write mandatory hand-off artifact** `.azure/integration-plan.md` (see "Integration hand-off artifact"); integrate agent consumes it.
-3. **Hand off directly to `azure-project-integrate` for every project**, including projects with a frontend. Call `start_project_integrate` without arguments (`{}`), or pass the `[AUTOPILOT MODE]` prompt described below in autopilot. This starts a **new chat session** running `azure-project-integrate`, which reads `.azure/integration-plan.md` + its instructions, wires the frontend to live data, smoke-tests the backend, creates schema migrations, and verifies the app end-to-end.
+3. **Hand off directly to `azure-project-integrate` for every project**, including projects with a frontend. Call `start_project_integrate` without arguments (`{}`). This starts a **new chat session** running `azure-project-integrate`, which reads `.azure/integration-plan.md` + its instructions, wires the frontend to live data, smoke-tests the backend, creates schema migrations, and verifies the app end-to-end.
 4. The running frontend preview is **optional**, not a hand-off or approval gate. Users can open **Azure: Open Frontend Preview** from the Command Palette, or request `open_frontend_preview_view` with an optional workspace-relative `frontendFolder`. Do not automatically open it or wait for it before integration. Keep the frontend iframe-compatible: `vite.config` `server` sets `host: true` + `allowedHosts: true` + `strictPort: false`; the `dev` script serves + prints a `localhost` URL; `index.html` has no frame-busting headers / `frame-ancestors` CSP. See [frontend-preview-steps.md](.github/agents/azure-project-scaffold/references/frontend-preview-steps.md) → Preview compatibility.
 5. Do **NOT** ask the user what to do next (no `vscode_askQuestions`); the direct hand-off is the next step.
 
@@ -81,10 +81,10 @@ Keep concise + factual: paths + commands checklist, not prose.
 
 1. **Still run Step A** — first read `.azure/project-plan.md`; autopilot never skips approved-plan read.
 2. **No approval gate** — upstream already produced + approved plan; scaffold immediately. This agent has no plan preview or approval step in any mode.
-3. **Still run Step C** — after scaffolding, write `.azure/integration-plan.md` + hand off unattended without opening the optional preview. Keep the integrate agent in autopilot by calling `start_project_integrate` with the marker:
+3. **Still run Step C** — after scaffolding, write `.azure/integration-plan.md` + hand off unattended without opening the optional preview. Call `start_project_integrate` without arguments. The extension carries the active Autopilot mode and query marker into the new chat:
 
 ```json
-{ "prompt": "[AUTOPILOT MODE] The project has been scaffolded. Read `.azure/integration-plan.md`, then create the SQL/PostgreSQL migrations (no seed data), smoke-test the backend, wire the frontend to live data, and verify the app end-to-end." }
+{}
 ```
 
 All scaffold quality work (frontend build verification, backend services, `.azure/.preview-temp/` cleanup at Step 11) remains. Autopilot suppresses **gates and questions**, never quality.
