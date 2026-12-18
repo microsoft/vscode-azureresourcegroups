@@ -25,7 +25,7 @@ Dependencies required for local runs; a missing run tool prevents startup. Examp
 
 | Tool | Category | Detect with | Needed for |
 |------|----------|-------------|------------|
-| Node.js | Runtime | `node --version` | node-ts / node-js stacks |
+| Node.js | Runtime | `node --version`, then Node.js compatibility checks below | node-ts / node-js stacks |
 | npm | Package manager | `npm --version` | Node dependency management |
 | pnpm | Package manager | `pnpm --version` | Node dependency management (pnpm projects) |
 | yarn | Package manager | `yarn --version` | Node dependency management (yarn projects) |
@@ -86,7 +86,7 @@ On **Windows**, registry system/user PATH usually exposes tools installed with `
 
 ### CLI tool detection
 
-Probe each CLI tool (Node.js, npm, pnpm, yarn, Python, pip, `dotnet`, `func`, and all other catalog CLIs) in two stages; **stop at first success**. Any returned version means `✅` plus version, except Python must also pass the compatibility checks below. Only unconfirmed or incompatible results mean `❓`.
+Probe each CLI tool (Node.js, npm, pnpm, yarn, Python, pip, `dotnet`, `func`, and all other catalog CLIs) in two stages; **stop at first success**. Any returned version means `✅` plus version, except Python and Node.js must also pass their compatibility checks below. Only unconfirmed or incompatible results mean `❓`.
 
 **Stage 1 — direct check.** Run catalog version command in current shell.
 
@@ -143,6 +143,17 @@ For any `❓` CLI result, tell user it was unconfirmed and request a recheck. Re
 4. Mark Python/pip `✅` only when the service's compatible interpreter and its pip are confirmed. Otherwise use `❓`, retaining the discovered version and compatibility requirement in `Version` so the user sees what needs fixing. Never mark an incompatible version as usable and never silently downgrade the project to match it.
 5. Record the selected interpreter and venv path per service in the integration hand-off and runtime inventory. New scaffolds use a service-local `.venv`; preserve compatible existing Poetry/uv environments rather than creating a second environment. Their restore commands must target the interpreter that Functions will run.
 6. Python debugger extensions are separate prerequisites from Python, pip, and Functions Core Tools. Include both Python extension rows even in autopilot or when dependencies are already installed. The native Functions task gets its debugger launcher from the extensions; do not require a global `debugpy` install.
+
+---
+
+### Node.js runtime compatibility
+
+Judge the `node` that the CLI tool detection stages resolve; `func`, npm, and task commands run that same `node`. Do not search version-manager directories or other installs for a different version, and never report a version that does not resolve on PATH.
+
+1. Compatible majors come from the services that list Node.js in `Service(s)`. A service's own declaration (`package.json` `engines.node`, `.nvmrc`, or `.node-version`) defines its range. An Azure Functions Node.js service without a declaration needs a [GA Node.js version for Functions v4](https://learn.microsoft.com/azure/azure-functions/functions-versions#languages): **22 or 24**. Preview versions, such as 26, are not compatible. Any other service without a declaration accepts any version.
+2. If the detected major satisfies every such service, record `✅` and the bare version.
+3. Otherwise record `❓` with the version and the requirement in `Version`, e.g. `26.14.0 detected; Azure Functions requires Node.js 22 or 24`. Do not call it compatible.
+4. The requirement is the full supported range. Do not pick a single target version, add Node.js version or toolchain-switch notes elsewhere in the plan, or qualify npm, pnpm, or yarn rows with Node.js compatibility. Package managers follow the ordinary CLI rule.
 
 ---
 

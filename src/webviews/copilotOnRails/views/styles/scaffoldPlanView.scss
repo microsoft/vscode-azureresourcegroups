@@ -407,6 +407,12 @@
 
         .planTable {
             width: 100%;
+
+            // Long unbroken values (e.g. a tool path) must wrap inside the
+            // fixed-layout cell instead of running into the Install column.
+            td {
+                overflow-wrap: anywhere;
+            }
         }
 
         .prereqGroup+.prereqGroup {

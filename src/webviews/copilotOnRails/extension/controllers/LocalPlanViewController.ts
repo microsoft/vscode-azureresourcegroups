@@ -131,7 +131,7 @@ export class LocalPlanViewController extends CopilotOnRailsWebviewController<Rec
                 void this.panel.webview.postMessage({ command: 'prerequisitesRefreshing' });
                 await vscode.commands.executeCommand('workbench.action.chat.open', await buildChatOpenOptions(context, {
                     mode: azureDebugPlanAgent,
-                    query: 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Prerequisites table and update the plan file with the current results.',
+                    query: 'Re-check the prerequisites section only. Re-run the installed/version checks for every tool and extension in the Prerequisites table and update the plan file with the current results. The plan view is already open and reloads from the plan file, so do not call `open_local_plan_view`.',
                 }));
 
                 setCorProp(context, refreshOutcomeKey, 'submitted');

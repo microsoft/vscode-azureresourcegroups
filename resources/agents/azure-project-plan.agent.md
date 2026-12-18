@@ -94,7 +94,7 @@ Unconditional. Before call: no plan summary, user question, scaffold, or next st
 
 > **ONLY way to show planning preview** (Hard rule 8). Never use `simpleBrowser.show`, `vscode.env.openExternal`, dev server, or `.preview-temp/*.html` editor tab. Preview lives in webview **UI Preview** card as sandboxed iframes; no port/URL.
 
-**Feedback re-entry:** Every turn that revises an existing plan returns to Step C. Keep the plan status `Planning`, apply the requested plan and preview changes, rerun the structural self-check, then call `open_plan_view` again before summarizing or requesting approval. Call it even when the view is already open; the call refocuses the revised plan. Do not hand off to scaffolding until the user explicitly approves the revised plan.
+**Feedback re-entry:** Every turn that revises an existing plan returns to Step C. Keep the plan status `Planning`, apply the requested plan and preview changes, rerun the structural self-check, then call `open_plan_view` again before summarizing or requesting approval. Call it even when the view is already open; the call refocuses the revised plan. Do not hand off to scaffolding until the user explicitly approves the revised plan. A turn that begins `Re-check the prerequisites section only` is a prerequisites refresh, not a revision: follow plan.md §5 and do not call `open_plan_view`.
 
 ### Step D — require explicit user approval before handing off
 

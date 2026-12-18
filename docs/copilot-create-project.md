@@ -242,6 +242,18 @@ Functions** extensions, separately from Python/pip and Functions Core Tools.
 The generated plan preserves Python tooling choices including `uv` and `unittest`, with a test command
 matching the selected runner.
 
+For Node.js, the inventory judges the `node` on `PATH` against the versions the project's Node services
+accept: an `engines.node`, `.nvmrc`, or `.node-version` declaration when present, otherwise Node.js 22 or
+24 for an Azure Functions service. A matching version shows as installed; any other version (such as a
+preview Node.js 26) shows as **Unknown** with a note such as `26.14.0 detected; Azure Functions requires
+Node.js 22 or 24`. The **Version** column holds only the detected version and, on a failed check, that
+requirement.
+
+The refresh button beside the **Prerequisites** heading (in the project plan and the debug plan) asks the
+agent to re-run only the prerequisite checks and rewrite those rows. The open view reloads from the plan
+file, so a refresh does not reopen the view or prompt you to approve the view tool again; you only approve
+the check commands themselves.
+
 <p align="center">
   <img src="images/copilot-create-project/05-plan-preview.png" alt="Plan preview — plan document" />
 </p>
@@ -371,7 +383,7 @@ machine** — if it isn't started, generation asks before starting it. You can s
 ## Stage 7 — Deploy to Azure
 
 Choosing **Deploy** starts **`azure-deploy`**, which writes its structured plan to
-`.copilot-azure/sessions/{id}/prepare-plan.json` and opens the **Deployment plan** view. The view renders the planned Azure services (with editable SKUs), the cost estimate and its breakdown, and post-deploy recommendations. Existing service boundaries are preserved: for example, a scaffolded SPA and Azure Functions API remain a frontend service and a separate Function App. Static Web Apps can host the frontend, but the agent must not convert the Functions project into an SWA-managed API or switch its authentication provider to `azureStaticWebApps`. After you approve, the agent generates and validates Bicep or Terraform, provisions it through Azure Resource Manager, deploys each application service through its service-specific channel, and health-checks the result. Like the plan preview, the deploy plan's **Prerequisites** section shows deterministic **Install** links resolved by the extension from its built-in catalog, not from the plan markdown. The agent probes the two CLIs this stage depends on (**Azure Developer CLI (azd)** and **Azure CLI (az)**) and records each tool's installed status and detected version through the extension; until it does, the view shows their status as **Unknown**. This status is kept only in memory for the current window, so after a reload it resets to **Unknown** until the agent records it again. You can re-run the check anytime with the refresh button beside the section heading.
+`.copilot-azure/sessions/{id}/prepare-plan.json` and opens the **Deployment plan** view. The view renders the planned Azure services (with editable SKUs), the cost estimate and its breakdown, and post-deploy recommendations. Existing service boundaries are preserved: for example, a scaffolded SPA and Azure Functions API remain a frontend service and a separate Function App. Static Web Apps can host the frontend, but the agent must not convert the Functions project into an SWA-managed API or switch its authentication provider to `azureStaticWebApps`. After you approve, the agent generates and validates Bicep or Terraform, provisions it through Azure Resource Manager, deploys each application service through its service-specific channel, and health-checks the result. Like the plan preview, the deploy plan's **Prerequisites** section shows deterministic **Install** links resolved by the extension from its built-in catalog, not from the plan markdown. The agent probes the two CLIs this stage depends on (**Azure Developer CLI (azd)** and **Azure CLI (az)**) and records each tool's installed status and detected version through the extension; until it does, the view shows their status as **Unknown**. This status is kept only in memory for the current window, so after a reload it resets to **Unknown** until the agent records it again. You can re-run the check anytime with the refresh button beside the section heading. A refresh re-records the results without reopening the view or repeating the approval gate.
 
 Once you approve a plan, **reopening it keeps the Approve Plan button disabled** (with a *"Plan already approved"* tooltip) — matching how the project and debug plan previews behave — so reopening an already-approved plan can't accidentally re-approve it and re-trigger the deploy agent. Approval is tracked per plan by the extension (the deployment plan is the pipeline's `prepare-plan.json`, which the agent doesn't mark as approved). You can still request changes: if you submit feedback and Copilot regenerates the plan, the new plan is no longer "approved" and the **Approve Plan** button re-enables.
 
