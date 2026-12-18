@@ -122,6 +122,26 @@ Example call: `record_deploy_prerequisites({ tools: [{ id: "azd", installed: tru
 - **Never weaken network posture to land a migration.** Never widen a rule to `0.0.0.0`–`255.255.255.255`, never disable firewall enforcement, never enable public network access on a server that has it disabled, and never delete or edit a pre-existing rule. If the database is private-only, stop at tier 2 or fail the deploy — do **not** open it up.
 - **For tier 3, use `open_database_migration_access` and `close_database_migration_access`, not raw `az`.** They scope the rule to a single IP and record it before creating it, so the extension removes it on its next activation even if this session crashes or is abandoned. They do **not** snapshot or compare the server's other firewall rules, and they never touch a rule they did not create. Fall back to `az` only if those tools cannot be loaded, and then restore the exact recorded baseline on every path.
 - **Record what you did.** In `deploy-result.json` and `deployment-summary.md`, state which tier ran the migration, and if tier 3 was used, the rule name, the IP, and that it was removed. A rule left in place is a **deploy failure** — report it loudly and name the exact rule.
+- These migration rules govern only the temporary access you open for a migration. The default `AllowAllAzureServicesAndResourcesWithinAzureIps` rule (start and end `0.0.0.0`) is not the forbidden `0.0.0.0`-`255.255.255.255` range. It is the planned default, and the user consents to it at the Scaffold Gate.
+
+## Subagents and gates must not dead-end
+
+> **Copilot on Rails steering** added by this wrapper. Each item below matches a change made in the vendored
+> files. Re-apply those changes on every re-vendor.
+
+- **Subagent dispatch.** The vendored steps were written for Copilot CLI's `task` tool, which VS Code chat
+  does not have. Dispatch every `subagent-*.md` template through
+  [`cor-references/subagent-dispatch.md`](.github/agents/azure-deploy/cor-references/subagent-dispatch.md):
+  use `runSubagent` or `task`, whichever exists, and run the template inline when neither does. Never pause
+  or ask the user to enable a tool. Vendored files: `prepare/instructions.md`, `scaffold/instructions.md`,
+  `deploy/instructions.md`, `prereq/references/zero-code-path.md`.
+- **Flex Consumption quota.** Microsoft.Quota has no `FC1` entry. Check only that the region offers Flex
+  Consumption, and never block the plan on the shared Flex memory quota. Vendored files:
+  `prepare/references/sku-quota-validation.md`, `prepare/references/subagent-quota.md`,
+  `prepare/instructions.md`.
+- **Database access.** Keep the default PostgreSQL/MySQL network rule. Treat restricted or private database
+  access as a requirement only when the user chose **Private access** or asked for it. Never infer it, and
+  never pause before the Scaffold Gate over it. Vendored file: `references/approval-gates.md`.
 <!-- END copilot-on-rails addendum -->
 
 ## Deliverable
