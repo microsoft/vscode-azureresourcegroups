@@ -243,8 +243,8 @@ The generated plan preserves Python tooling choices including `uv` and `unittest
 matching the selected runner.
 
 For Node.js, the inventory judges the `node` on `PATH` against the versions the project's Node services
-accept: an `engines.node`, `.nvmrc`, or `.node-version` declaration when present, otherwise Node.js 22 or
-24 for an Azure Functions service. A matching version shows as installed; any other version (such as a
+accept: the full range or exact pin from an `engines.node`, `.nvmrc`, or `.node-version` declaration when
+present, otherwise Node.js 22 or 24 for an Azure Functions service. A matching version shows as installed; any other version (such as a
 preview Node.js 26) shows as **Unknown** with a note such as `26.14.0 detected; Azure Functions requires
 Node.js 22 or 24`. The **Version** column holds only the detected version and, on a failed check, that
 requirement.
