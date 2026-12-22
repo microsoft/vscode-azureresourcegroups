@@ -75,7 +75,7 @@ Hard requirement: without it, user cannot review and workflow breaks. Do not ask
 
 After step 2, **STOP AND WAIT** for explicit plan approval. Do **not** hand off to `azure-debug-generate` or generate configuration artifacts yourself.
 
-For requested changes, revise `.azure/vscode-debug-plan.md`; rerun step 2 to reload preview. Proceed to step 4 only after explicit approval of entire plan.
+For requested changes, revise `.azure/vscode-debug-plan.md`; rerun step 2 to reload preview. A turn that begins `Re-check the prerequisites section only` is a prerequisites refresh, not a change request: re-run detection, update only the Prerequisites rows, and do not call `open_local_plan_view`; the open view reloads the plan file itself. Proceed to step 4 only after explicit approval of entire plan.
 
 ### Step 4: Invoke the generation command
 

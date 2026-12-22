@@ -244,7 +244,7 @@ export class DeploymentPlanViewController extends CopilotOnRailsWebviewControlle
                 void this.panel.webview.postMessage({ command: 'prerequisitesRefreshing' });
                 await vscode.commands.executeCommand('workbench.action.chat.open', await buildChatOpenOptions(context, {
                     mode: azureDeployAgent,
-                    query: 'Re-check the deployment prerequisites only. Re-run `azd version` and `az version`, then call the `record_deploy_prerequisites` tool with the results.',
+                    query: 'Re-check the deployment prerequisites only. Re-run `azd version` and `az version`, then call the `record_deploy_prerequisites` tool with the results. That call updates the open plan view, so do not call `open_deploy_plan_view`.',
                 }));
 
                 setCorProp(context, refreshOutcomeKey, 'submitted');
