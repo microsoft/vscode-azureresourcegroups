@@ -152,7 +152,7 @@ Judge the `node` that the CLI tool detection stages resolve; `func`, npm, and ta
 
 1. Requirements come from the services that list Node.js in `Service(s)`. A service's own declaration (`package.json` `engines.node`, `.nvmrc`, or `.node-version`) defines its requirement; compare the full detected version against it, honoring minor and patch bounds (`>=22.12.0` rejects `22.0.0`) and exact pins (`22.18.0` accepts only `22.18.0`); a major-only declaration such as `22` accepts any `22.x`. An Azure Functions Node.js service without a declaration needs a [GA Node.js version for Functions v4](https://learn.microsoft.com/azure/azure-functions/functions-versions#languages): major **22 or 24**, matched on major. Preview versions, such as 26, are not compatible. Any other service without a declaration accepts any version.
 2. If the detected version satisfies every such service, record `✅` and the bare version.
-3. Otherwise record `❓` with the version and the requirement in `Version`, e.g. `26.14.0 detected; Azure Functions requires Node.js 22 or 24`. Do not call it compatible.
+3. Otherwise record `❓` with the version and the requirement in `Version`, e.g. `26.14.0 detected; Azure Functions requires Node.js 22 or 24`. Do not call it compatible. Plan table cells must not contain `|`: write a declared range's `||` as `or` (`^22.12.0 || ^24.0.0` becomes `^22.12.0 or ^24.0.0`).
 4. The requirement is the full supported range. Do not pick a single target version, add Node.js version or toolchain-switch notes elsewhere in the plan, or qualify npm, pnpm, or yarn rows with Node.js compatibility. Package managers follow the ordinary CLI rule.
 
 ---

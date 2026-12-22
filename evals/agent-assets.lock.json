@@ -1,7 +1,7 @@
 {
-    "agentAssetsHash": "00478c5a885e2e04dd356445d357f440cc96fbb47d1561e6c551fcc63ac8c5bb",
+    "agentAssetsHash": "7166b9acf4d5f103127fbb636438e0013015f7d75275d058556e8e07acf870ab",
     "scope": "azure-debug-generate.agent.md, azure-debug-generate/**, azure-debug-plan.agent.md, azure-debug-plan/**, azure-deploy.agent.md, azure-deploy/**, azure-project-integrate.agent.md, azure-project-integrate/**, azure-project-plan.agent.md, azure-project-plan/**, azure-project-scaffold.agent.md, azure-project-scaffold/**, shared-references/**",
-    "updatedAt": "2026-12-21T21:40:05.867Z",
+    "updatedAt": "2026-12-22T23:15:18.937Z",
     "files": {
         "azure-debug-generate.agent.md": "aa34273c67e50aabd5a80f2ab47589d98155f0a6f778e3ed2553003f3dc62a08",
         "azure-debug-generate/.metadata.json": "c0ccce18678415f23db0073d48cc646f2de446e7821c99c3130553548d958e0c",
@@ -152,7 +152,7 @@
         "shared-references/examples/service-abstraction-examples.md": "23fa5190d9daa1c6e4bc5d265792b68713f291e595fabe64782d04ea72cd7d16",
         "shared-references/frontend-patterns.md": "d51a2b4a9cbd07f49267e51d913cd4b30efcce4a54af36c351198adfbe07de30",
         "shared-references/frontend-quality-bar.md": "068737cfaf344a9b6ce7984e9b3758ae13f24f128b15192dccc06ff8fa892881",
-        "shared-references/prerequisites.md": "dcd3ce62d1ae2737c5b2f0f52fe34cd8e93a167fceb4cd66f8eb24bf71f510f6",
+        "shared-references/prerequisites.md": "1fdfab9178e4e945500643e90c9ed1efda057f088b30a1f96ed7b548fda0b6b1",
         "shared-references/resilience.md": "6ebe1111a98a247ce81e9d982ba7644f1e3173ae69bf63d991785766c521fbae",
         "shared-references/runtimes/dotnet.md": "b95b6c8a82623e228955cad8ec4946df7262492d81711685402e6d476d9402c0",
         "shared-references/runtimes/python.md": "9ac1889658c2b5b58b0b42474d6feb5404d5b7aee2de316939709aecbe1fd524",
