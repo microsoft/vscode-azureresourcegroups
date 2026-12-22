@@ -262,9 +262,9 @@ function parseTable(lines: string[], startIndex: number): { content: ScaffoldPla
 
 function parseTableRow(line: string): string[] {
     return line
-        .split('|')
+        .split(/(?<!\\)\|/) // Split on unescaped pipes only, so a GFM-escaped `\|` stays inside its cell
         .slice(1, -1) // Remove leading/trailing empty strings from split
-        .map((cell) => cell.trim().replace(/\*\*/g, '')); // Strip bold markers
+        .map((cell) => cell.trim().replace(/\*\*/g, '').replace(/\\\|/g, '|')); // Strip bold markers, unescape pipes
 }
 
 function parseTree(lines: string[], startIndex: number): { content: ScaffoldPlanContent; endIndex: number } | undefined {

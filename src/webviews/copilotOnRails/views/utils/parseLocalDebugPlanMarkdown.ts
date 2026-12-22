@@ -260,14 +260,15 @@ function parseContent(lines: string[], start: number, end: number): LocalPlanCon
 }
 
 function parseTableRow(line: string): string[] {
-    let parts = line.split('|');
+    // Split on unescaped pipes only, so a GFM-escaped `\|` stays inside its cell.
+    let parts = line.split(/(?<!\\)\|/);
     if (parts.length > 0 && parts[0].trim() === '') {
         parts = parts.slice(1);
     }
     if (parts.length > 0 && parts[parts.length - 1].trim() === '') {
         parts = parts.slice(0, -1);
     }
-    return parts.map((cell) => cell.trim());
+    return parts.map((cell) => cell.trim().replace(/\\\|/g, '|'));
 }
 
 //#region Query helpers
