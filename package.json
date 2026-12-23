@@ -961,7 +961,7 @@
         "fs-extra": "^11.3.0",
         "jsonc-parser": "^2.2.1",
         "mermaid": "^12.3.0",
-        "semver": "^7.7.3",
+        "semver": "^7.8.6",
         "uuid": "^14.0.0",
         "vscode-nls": "^5.0.1",
         "vscode-uri": "^3.0.7",
