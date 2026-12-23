@@ -1,9 +1,20 @@
 # Change Log
 
-## Unreleased
+## 0.14.0 - 2026-12-23
+
+### Overview
+This release moves **Create New Project with Copilot** to the Copilot harness, retires the `@azure` chat stand-in, and fixes several Project Plan and workspace search issues.
+
+### Changed
+* [[1939](https://github.com/microsoft/vscode-azureresourcegroups/pull/1939)] Migrate **Create New Project with Copilot** to the **Copilot** harness, with updated MCP integration and fixes for autopilot, model, and custom agent carryover
+* [[2096](https://github.com/microsoft/vscode-azureresourcegroups/pull/2096)] Stop writing the removed **Copilot CLI Auto** setting
 
 ### Removed
-* Remove the `@azure` installation-prompt chat participant, its **Ask @azure** commands and walkthrough step, and the `azureResourceGroups.enableChatStandIn` setting ahead of the Local harness retirement. Copilot on Rails agents and Azure Resources MCP tools are unchanged.
+* [[2067](https://github.com/microsoft/vscode-azureresourcegroups/pull/2067)] Remove the `@azure` installation-prompt chat participant, its **Ask @azure** commands and walkthrough step, and the `azureResourceGroups.enableChatStandIn` setting ahead of the Local harness retirement. Copilot on Rails agents and Azure Resources MCP tools are unchanged.
+
+### Fixed
+* [[2115](https://github.com/microsoft/vscode-azureresourcegroups/pull/2115)] Fix **Refresh Prerequisites** approval prompts and inconsistent Node.js status in the Project Plan
+* [[2064](https://github.com/microsoft/vscode-azureresourcegroups/pull/2064)] Avoid recursive workspace searches for some **Copilot on Rails** artifact paths
 
 ## 0.13.3 - 2026-11-09
 
