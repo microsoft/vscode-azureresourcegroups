@@ -21,6 +21,7 @@ import {
     parseLocalDebugPlanMarkdown,
 } from '../../src/webviews/copilotOnRails/views/utils/parseLocalDebugPlanMarkdown';
 import { getWorkspaceFolderUri } from '../testUtils';
+import { expectedNodeRangeRows, nodeRangePrerequisitesMarkdown } from './nodeRangePrerequisitesFixture';
 
 export const scrapbookProjectFolder = 'copilotOnRails-scrapbook';
 export const attendanceProjectFolder = 'copilotOnRails-attendance';
@@ -165,6 +166,11 @@ suite('parseLocalDebugPlanMarkdown', () => {
             assert.strictEqual(plan.title, 'Title');
             assert.strictEqual(plan.sections.length, 1);
             assert.strictEqual(plan.sections[0].title, 'Section');
+        });
+
+        test('keeps Prerequisites columns aligned when a Version cell holds a Node.js range disjunction', () => {
+            const table = getFirstTable(getSection(parseLocalDebugPlanMarkdown(nodeRangePrerequisitesMarkdown), 'Prerequisites'));
+            assert.deepStrictEqual(table.rows, expectedNodeRangeRows);
         });
     });
 });

@@ -19,6 +19,7 @@ import {
     type ScaffoldPlanSection,
 } from '../../src/webviews/copilotOnRails/views/utils/parseScaffoldPlanMarkdown';
 import { getWorkspaceFolderUri } from '../testUtils';
+import { expectedNodeRangeRows, nodeRangePrerequisitesMarkdown } from './nodeRangePrerequisitesFixture';
 
 export const scrapbookProjectFolder = 'copilotOnRails-scrapbook';
 export const attendanceProjectFolder = 'copilotOnRails-attendance';
@@ -123,6 +124,13 @@ suite('parseScaffoldPlanMarkdown', () => {
         for (const title of ['Web App', 'web-app', 'WEB_APP', 'WebApp', 'web application', 'Website', 'Front-End']) {
             assert.strictEqual(getServiceStackKind({ number: 2, title, content: [] }), 'frontend');
         }
+    });
+
+    test('keeps Prerequisites columns aligned when a Version cell holds a Node.js range disjunction', () => {
+        const section = getSection(parseScaffoldPlanMarkdown(nodeRangePrerequisitesMarkdown), 'Prerequisites');
+        const table = findTable(section, ['Tool / Extension', 'Install']);
+        assert.ok(table);
+        assert.deepStrictEqual(table.rows, expectedNodeRangeRows);
     });
 
     test('recognizes Azure Functions framework labels', () => {

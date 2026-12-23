@@ -120,11 +120,13 @@ Apply the selected runtime's compatibility and extension requirements from prere
 
 For each tool, record which planned service(s) need it in the `Service(s)` column (use `*` for global toolchain shared by all services, or list each service explicitly). For a container runtime or orchestrator (Docker, Docker Compose), list the service(s) whose Azure dependencies its emulators stand in for, rather than `*`.
 
-After identifying the required tools, run the detection pass to fill the `Installed` column (✅ / ❓) and detected `Version`. Produce the columns `Tool`, `Service(s)`, `Installed`, and `Version` — **do not** add or emit any install links or URLs.
+After identifying the required tools, run the detection pass to fill the `Installed` column (✅ / ❓) and detected `Version`. Produce the columns `Tool`, `Service(s)`, `Installed`, and `Version` — **do not** add or emit any install links or URLs. `Version` holds the detected version only, plus the requirement when a compatibility check fails; never paths, check dates, or recheck notes.
 
 Every row resolves to just two states, following the status rules in [prerequisites.md](../shared-references/prerequisites.md): installed (✅) when a scan positively finds the tool, or unknown (❓) when it can't be confirmed. Never mark a tool ❌, because absence can't be proven in a sandboxed agent environment where version managers or shells may have limited access in locating an installed tool. Never leave the `Installed` column as a placeholder or `—`; every row must resolve to ✅ or ❓ from an actual scan. Inform the user to double-check all ❓ tools are installed before proceeding.
 
 **Re-run the detection pass when the whole plan is (re)generated from scratch or the tool set itself changes** (e.g. a Runtime edit or an added/removed service). Do **not** re-run it for a partial regeneration that doesn't touch this section's tools — unless the user explicitly asks to recheck prerequisites.
+
+**Prerequisites refresh:** a turn that begins `Re-check the prerequisites section only` comes from the plan view's refresh button. Re-run detection for the requested table(s), update only those rows in this section, and leave the rest of the plan unchanged. It is not a feedback revision: do not call `open_plan_view`, because the open view reloads the plan file itself. Reply with a one-line summary of what changed.
 
 ---
 
@@ -223,7 +225,7 @@ For each page above, list 3–6 representative records using that page's primary
 
 ---
 
-After **every** feedback revision, keep `.azure/project-plan.md` at `**Status**: Planning`, rerun the Step 3 structural self-check, and call `open_plan_view` again before summarizing the changes or asking for approval. This call is required even when the webview is already open because it refocuses the revised plan. Then stop at the approval gate; never call `start_project_scaffold` until the user explicitly approves the revised plan.
+After **every** feedback revision, keep `.azure/project-plan.md` at `**Status**: Planning`, rerun the Step 3 structural self-check, and call `open_plan_view` again before summarizing the changes or asking for approval. This call is required even when the webview is already open because it refocuses the revised plan. A prerequisites refresh (see §5) is not a feedback revision and never calls `open_plan_view`. Then stop at the approval gate; never call `start_project_scaffold` until the user explicitly approves the revised plan.
 
 ---
 
