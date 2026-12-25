@@ -176,21 +176,28 @@ suite('Copilot on Rails scaffold plan approval', () => {
         assert.strictEqual(Buffer.from(await fs.readFile(otherUri)).toString('utf-8'), otherPlan);
     });
 
-    test('ignores a second approval while the first is in progress', async () => {
-        let writesFromSecondApproval: number | undefined;
-        acceptRequest = false;
-        onRequest = async (view) => {
-            const writesBefore = selfWrites.length;
-            await view['approvePlan'](false);
-            writesFromSecondApproval = selfWrites.length - writesBefore;
-        };
-        await fs.writeFile(planUri, Buffer.from(planWithStatus, 'utf-8'));
-        controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(planWithStatus), planUri, (content) => selfWrites.push(content));
-        await controller['approvePlan'](true);
-        controller.panel.dispose();
-        assert.strictEqual(writesFromSecondApproval, 0);
-        assert.strictEqual(await readPlan(), planWithStatus);
-    });
+    for (const reopened of [false, true]) {
+        test(`ignores a second approval from ${reopened ? 'a reopened' : 'the same'} plan view while the first is in progress`, async () => {
+            const openView = () => new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(planWithStatus), planUri, (content) => selfWrites.push(content));
+            let writesFromSecondApproval: number | undefined;
+            acceptRequest = false;
+            onRequest = async (view) => {
+                const writesBefore = selfWrites.length;
+                if (reopened) {
+                    view.panel.dispose();
+                    view = controller = openView();
+                }
+                await view['approvePlan'](false);
+                writesFromSecondApproval = selfWrites.length - writesBefore;
+            };
+            await fs.writeFile(planUri, Buffer.from(planWithStatus, 'utf-8'));
+            controller = openView();
+            await controller['approvePlan'](true);
+            controller.panel.dispose();
+            assert.strictEqual(writesFromSecondApproval, 0);
+            assert.strictEqual(await readPlan(), planWithStatus);
+        });
+    }
 
     test('reports the setup error when restoring the plan also fails', async () => {
         failSetup = true;

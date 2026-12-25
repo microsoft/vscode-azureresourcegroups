@@ -23,22 +23,21 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 
 /**
  * Sets the execution mode that agents read from plan markdown: an `executionMode` front matter
- * key and every `**Execution Mode**` row outside a code fence. Adds the row when neither exists.
+ * key and every `**Execution Mode**` row. Adds the row when neither exists.
  */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
     const lines = content.split('\n');
     const frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
     let found = false;
     for (let i = 1; i < frontMatterEnd; i++) {
-        lines[i] = lines[i].replace(/^((?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
+        lines[i] = lines[i].replace(/^(\s*(?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
             found = true;
             return `${key}${mode}`;
         });
     }
 
-    const bodyLines = getUnfencedLines(lines, frontMatterEnd + 1);
     const row = `**Execution Mode**: ${mode}`;
-    for (const i of bodyLines) {
+    for (let i = frontMatterEnd + 1; i < lines.length; i++) {
         lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, (_full, indent: string) => {
             found = true;
             return `${indent}${row}`;
@@ -50,9 +49,10 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
 
     // Insert the row next to the existing **Mode**/**Status** header lines;
     // otherwise after the first heading; otherwise at the top.
-    const findBodyLine = (pattern: RegExp): number | undefined => bodyLines.find(i => pattern.test(lines[i]));
     const lineEnd = content.includes('\r\n') ? '\r' : '';
-    const headerAt = findBodyLine(/^\s*\*\*Mode\*\*\s*:/i) ?? findBodyLine(/^\s*\*\*Status\*\*\s*:/i) ?? findBodyLine(/^\s*# /);
+    const headerAt = [/^\s*\*\*Mode\*\*\s*:/i, /^\s*\*\*Status\*\*\s*:/i, /^\s*# /]
+        .map(pattern => lines.findIndex((line, i) => i > frontMatterEnd && pattern.test(line)))
+        .find(i => i >= 0);
     const insertAt = (headerAt ?? frontMatterEnd) + 1;
     if (insertAt === lines.length) {
         lines[insertAt - 1] += lineEnd;
@@ -61,25 +61,6 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
         lines.splice(insertAt, 0, `${row}${lineEnd}`, ...(headerAt === undefined ? [lineEnd] : []));
     }
     return lines.join('\n');
-}
-
-/** Returns the indexes of the lines from `start` on that are not part of a fenced code block. */
-function getUnfencedLines(lines: string[], start: number): number[] {
-    const unfenced: number[] = [];
-    let fence: string | undefined;
-    for (let i = start; i < lines.length; i++) {
-        const [, marker, rest] = /^\s*(`{3,}|~{3,})(.*)/.exec(lines[i]) ?? [];
-        if (fence !== undefined) {
-            if (marker?.startsWith(fence) && !rest.trim()) {
-                fence = undefined;
-            }
-        } else if (marker && !(marker.startsWith('`') && rest.includes('`'))) {
-            fence = marker;
-        } else {
-            unfenced.push(i);
-        }
-    }
-    return unfenced;
 }
 
 /**

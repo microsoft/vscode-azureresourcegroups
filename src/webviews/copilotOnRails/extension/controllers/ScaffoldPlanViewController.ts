@@ -28,12 +28,14 @@ import { CopilotOnRailsWebviewController } from "./CopilotOnRailsWebviewControll
 /** Prompt to raise max requests for guided runs below this threshold. */
 const MIN_RECOMMENDED_MAX_REQUESTS = 1000;
 
+/** Shared by all plan views, so reopening the plan during a slow launch cannot start a second approval. */
+let planApprovalInProgress = false;
+
 export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<Record<string, never>> {
     private sourceFileUri: vscode.Uri | undefined;
     private planData: ScaffoldPlanData;
     private previewFolderUri: vscode.Uri | undefined;
     private previewWatcher: vscode.Disposable | undefined;
-    private _isApprovingPlan = false;
     private _isRefreshingPrereqs = false;
     private _refreshPrereqsTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -114,11 +116,11 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
     }
 
     private async approvePlan(autopilot: boolean): Promise<void> {
-        // Ignore a repeated click: its rollback could overwrite the plan the first attempt is launching.
-        if (this._isApprovingPlan) {
+        // A second attempt's cleanup would undo the plan changes and Autopilot settings of the first.
+        if (planApprovalInProgress) {
             return;
         }
-        this._isApprovingPlan = true;
+        planApprovalInProgress = true;
         try {
             return await callWithTelemetryAndErrorHandling(corId('submitScaffoldPlanApproval'), async (actionContext: IActionContext) => {
                 return await callWithDiagnosticsAndTelemetryHandling(actionContext, { type: 'webviewAction', name: 'submitScaffoldPlanApproval' }, async (context: CopilotOnRailsContext) => {
@@ -139,7 +141,7 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
                 });
             });
         } finally {
-            this._isApprovingPlan = false;
+            planApprovalInProgress = false;
         }
     }
 
