@@ -18,7 +18,7 @@ const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
  * `auto` or `guided` value. Other values are prose, including longer words such as `auto-scale`,
  * `auto_` and `auto.json`. Capture group 1 is everything before the value.
  */
-const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w)/i;
+const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|[./\\]\w)/i;
 
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {
@@ -58,7 +58,7 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
     const row = `**Execution Mode**: ${mode}`;
     let inHeader = true;
     for (let i = frontMatterEnd + 1; i < lines.length; i++) {
-        inHeader &&= !lines[i].startsWith('## ');
+        inHeader &&= !/^##[ \t]/.test(lines[i]);
         // A plain row in the plan header is always metadata. Any other row may be prose.
         if (inHeader) {
             lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, `$1${row}`);
