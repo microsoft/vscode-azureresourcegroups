@@ -38,10 +38,14 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
 
     const row = `**Execution Mode**: ${mode}`;
     for (let i = frontMatterEnd + 1; i < lines.length; i++) {
-        // The row may be indented, quoted or a list item.
-        lines[i] = lines[i].replace(/^([\s>*+-]*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, (_full, prefix: string) => {
+        lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, (_full, indent: string) => {
             found = true;
-            return `${prefix}${row}`;
+            return `${indent}${row}`;
+        });
+        // A quoted or list item row may be prose, so replace only an `auto` or `guided` value.
+        lines[i] = lines[i].replace(/^(\s*(?:(?:>|[*+-]\s)\s*)+\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`]?)(?:auto|guided)(?![\w-])/i, (_full, prefix: string) => {
+            found = true;
+            return `${prefix}${mode}`;
         });
     }
     if (found) {

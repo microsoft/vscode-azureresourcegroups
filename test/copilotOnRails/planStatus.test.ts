@@ -46,15 +46,32 @@ suite('planStatus', () => {
             '> **Execution Mode**: auto',
             '* **Execution Mode**: auto',
             '  - **Execution Mode:** Auto',
+            '+ **Execution Mode**: auto',
+            '> **Execution Mode**: `Auto` (set by an earlier run)',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
         expected[3] = '    **Execution Mode**: guided';
         expected[6] = '> **Execution Mode**: guided';
         expected[7] = '* **Execution Mode**: guided';
-        expected[8] = '  - **Execution Mode**: guided';
+        expected[8] = '  - **Execution Mode:** guided';
+        expected[9] = '+ **Execution Mode**: guided';
+        expected[10] = '> **Execution Mode**: `guided` (set by an earlier run)';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
+    });
+
+    test('keeps prose that starts with an execution mode label and adds the row', () => {
+        for (const prose of [
+            '- **Execution Mode**: Run imports in a separate worker.',
+            '- **Execution Mode**: Auto-scale the import worker.',
+            '***Execution Mode**: text*',
+        ]) {
+            assert.strictEqual(
+                setProjectPlanExecutionMode(`# Plan\n${prose}\n`, 'guided'),
+                `# Plan\n**Execution Mode**: guided\n${prose}\n`,
+            );
+        }
     });
 
     test('updates plain, quoted and indented front matter keys', () => {
