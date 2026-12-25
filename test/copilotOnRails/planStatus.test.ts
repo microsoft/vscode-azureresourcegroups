@@ -87,6 +87,7 @@ suite('planStatus', () => {
             '1. **Execution Mode**: `auto.json` defines the import worker.',
             '1. **Execution Mode**: `auto/imports.json` defines the import worker.',
             '1. **Execution Mode**: `auto/.env` configures the import worker.',
+            '1. **Execution Mode**: auto/`imports` contains the import worker.',
             '## 1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
             '##\t1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
         ]) {
@@ -121,10 +122,18 @@ suite('planStatus', () => {
         }
     });
 
-    test('changes only the value of an indented front matter key and still adds the row', () => {
+    test('updates rows between rules that are not front matter', () => {
+        for (const marker of ['', '> ', '- ']) {
+            const plan = `---\n${marker}**Status**: Planning\n${marker}**Execution Mode**: auto\n---\n# Plan\n`;
+            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), plan.replace('auto', 'guided'));
+        }
+    });
+
+    test('changes only the value of indented front matter text and still adds the row', () => {
         for (const [frontMatter, expected] of [
             ['plan:\n  executionMode: auto # previous run', 'plan:\n  executionMode: guided # previous run'],
             ['notes: |-\n  executionMode: |-\n    auto', 'notes: |-\n  executionMode: |-\n    auto'],
+            ['notes: |-\n  **Execution Mode**: auto', 'notes: |-\n  **Execution Mode**: guided'],
         ]) {
             const plan = `---\n${frontMatter}\n---\n# Plan\n`;
             const updated = `---\n${expected}\n---\n# Plan\n**Execution Mode**: guided\n`;
@@ -150,6 +159,8 @@ suite('planStatus', () => {
             ['# Plan\nText', '# Plan\n**Execution Mode**: guided\nText'],
             ['---\n# comment\n---\nText', '---\n# comment\n---\n**Execution Mode**: guided\n\nText'],
             ['Text', '**Execution Mode**: guided\n\nText'],
+            // Rules around the metadata, not front matter
+            ['---\n**Status**: Planning\n**Mode**: NEW\n---\n# Plan', '---\n**Status**: Planning\n**Mode**: NEW\n**Execution Mode**: guided\n---\n# Plan'],
         ]) {
             assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), expected);
         }

@@ -19,7 +19,7 @@ import { AUTOPILOT_QUERY_MARKER, disableAutopilot, enableAutopilot, getEffective
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
 import { openLoadingView } from "../openLoadingView";
 import { suppressTrackedViewCloseOnce } from "../projectSession";
-import { replaceProjectPlanStatus, setProjectPlanExecutionMode, writeProjectPlanStatusAtUri } from "../utils/planStatus";
+import { replaceProjectPlanStatus, setProjectPlanExecutionMode } from "../utils/planStatus";
 import { PREVIEW_FOLDER_RELATIVE_PATH, readPreviewPages, type PreviewPagesResult } from "../utils/previewPagesReader";
 import { getScaffoldPlanTelemetry, SCAFFOLD_PLAN_TELEMETRY_PREFIX } from "../utils/scaffoldPlanTelemetryUtils";
 import { openSourceFileOrWarn, readFileText } from "../utils/singletonViewHost";
@@ -182,23 +182,10 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         // The view sends pending color picks just before the approval, so let them reach the plan first.
         await this.paletteSaves;
 
-        let planBeforeApproval = planUri
-            ? await writeProjectPlanStatusAtUri(planUri, ProjectPlanStatus.approved)
-            : undefined;
-        setCorProp(context, 'statusWriteSucceeded', planBeforeApproval !== undefined);
-        if (planBeforeApproval !== undefined) {
-            const approvedPlan = replaceProjectPlanStatus(planBeforeApproval, ProjectPlanStatus.approved);
-            if (approvedPlan !== undefined) {
-                this.onSelfWrite?.(approvedPlan);
-            }
-        }
+        const planBeforeApproval = await this.recordApproval(context, planUri, confirmedAutopilot ? 'auto' : 'guided');
 
         let launched: boolean;
         try {
-            // The status write returns no snapshot for a plan without a status row, so use this one instead.
-            const planBeforeModeWrite = await this.recordExecutionMode(planUri, confirmedAutopilot ? 'auto' : 'guided');
-            planBeforeApproval ??= planBeforeModeWrite;
-
             if (confirmedAutopilot) {
                 await enableAutopilot(ext.context);
             } else {
@@ -283,23 +270,26 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
     }
 
     /**
-     * Records the approved execution mode in the plan file for downstream agents to reference.
-     * Returns the previous content when the file changed so a failed launch can restore it.
+     * Marks the plan approved and records the execution mode for downstream agents. Uses a single write
+     * so the plan view never reloads a half-updated plan. Returns the previous content when the file
+     * changed so a failed launch can restore it.
      */
-    private async recordExecutionMode(planUri: vscode.Uri | undefined, mode: 'auto' | 'guided'): Promise<string | undefined> {
+    private async recordApproval(context: CopilotOnRailsContext, planUri: vscode.Uri | undefined, mode: 'auto' | 'guided'): Promise<string | undefined> {
+        setCorProp(context, 'statusWriteSucceeded', false);
         if (!planUri) {
             return undefined;
         }
         let raw: string | undefined;
         try {
             raw = await readFileText(planUri);
-            const updated = setProjectPlanExecutionMode(raw, mode);
-            if (updated === raw) {
-                return undefined;
+            const approved = replaceProjectPlanStatus(raw, ProjectPlanStatus.approved);
+            const updated = setProjectPlanExecutionMode(approved ?? raw, mode);
+            if (updated !== raw) {
+                this.onSelfWrite?.(updated);
+                await vscode.workspace.fs.writeFile(planUri, Buffer.from(updated, 'utf-8'));
             }
-            this.onSelfWrite?.(updated);
-            await vscode.workspace.fs.writeFile(planUri, Buffer.from(updated, 'utf-8'));
-            return raw;
+            setCorProp(context, 'statusWriteSucceeded', approved !== undefined);
+            return updated !== raw ? raw : undefined;
         } catch (error) {
             // A failed write can leave the plan cut off.
             if (raw !== undefined) {

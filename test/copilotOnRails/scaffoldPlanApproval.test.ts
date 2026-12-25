@@ -12,6 +12,7 @@ import { ext } from '../../src/extensionVariables';
 import { settingUtils } from '../../src/utils/settingUtils';
 import { AUTOPILOT_QUERY_MARKER, disableAutopilot } from '../../src/webviews/copilotOnRails/extension/autopilot';
 import { ScaffoldPlanViewController } from '../../src/webviews/copilotOnRails/extension/controllers/ScaffoldPlanViewController';
+import { openPlanView } from '../../src/webviews/copilotOnRails/extension/openScaffoldPlanView';
 import { parseScaffoldPlanMarkdown } from '../../src/webviews/copilotOnRails/views/utils/parseScaffoldPlanMarkdown';
 
 const planWithStatus = '# Project Plan\n\n**Status**: Planning\n**Mode**: NEW\n\n## 1. Project Overview\n\nA project.\n';
@@ -34,6 +35,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
     let requests: { query: string; plan: string }[];
     let selfWrites: string[];
     let logs: string[];
+    let statusWriteSucceeded: string | undefined;
 
     /** Overrides a property until teardown, including getters such as `workspaceFolders`. */
     function override<T extends object, K extends keyof T>(target: T, key: K, value: unknown): void {
@@ -70,11 +72,35 @@ suite('Copilot on Rails scaffold plan approval', () => {
     async function approve(plan: string, autopilot: boolean): Promise<boolean> {
         await fs.writeFile(planUri, Buffer.from(plan, 'utf-8'));
         controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(plan), planUri, (content) => selfWrites.push(content));
+        const context = await createTestActionContext();
         try {
-            return await controller['trySubmitPlanApproval'](await createTestActionContext(), autopilot);
+            return await controller['trySubmitPlanApproval'](context, autopilot);
         } finally {
+            statusWriteSucceeded = context.telemetry.properties.statusWriteSucceeded;
             controller.panel.dispose();
         }
+    }
+
+    /** Lets a test send messages as the webview would and wait for the approval they start. */
+    function interceptView(): { send: (message: unknown) => void; approval?: Promise<void> } {
+        const listeners: ((message: unknown) => unknown)[] = [];
+        const view: ReturnType<typeof interceptView> = { send: message => listeners.forEach(listener => listener(message)) };
+        const createPanel = vscode.window.createWebviewPanel;
+        override(vscode.window, 'createWebviewPanel', (...args: Parameters<typeof createPanel>) => {
+            const panel = createPanel(...args);
+            override(panel.webview, 'onDidReceiveMessage', (listener: (message: unknown) => unknown) => {
+                listeners.push(listener);
+                return new vscode.Disposable(() => undefined);
+            });
+            restores.push(() => panel.dispose());
+            return panel;
+        });
+        const prototype = ScaffoldPlanViewController.prototype;
+        const approvePlan = prototype['approvePlan'];
+        override(prototype as unknown as { approvePlan: typeof approvePlan }, 'approvePlan', function (this: ScaffoldPlanViewController, autopilot: boolean) {
+            return view.approval = approvePlan.call(this, autopilot);
+        });
+        return view;
     }
 
     setup(async () => {
@@ -205,22 +231,9 @@ suite('Copilot on Rails scaffold plan approval', () => {
 
     test('approval waits for the color picks the view sent before it', async () => {
         const palettePlan = `${planWithStatus}\n| Token | Hex |\n|---|---|\n| Primary | #111111 |\n| Accent | #222222 |\n`;
-        const listeners: ((message: unknown) => unknown)[] = [];
-        const createPanel = vscode.window.createWebviewPanel;
-        override(vscode.window, 'createWebviewPanel', (...args: Parameters<typeof createPanel>) => {
-            const panel = createPanel(...args);
-            override(panel.webview, 'onDidReceiveMessage', (listener: (message: unknown) => unknown) => {
-                listeners.push(listener);
-                return new vscode.Disposable(() => undefined);
-            });
-            return panel;
-        });
+        const view = interceptView();
         await fs.writeFile(planUri, Buffer.from(palettePlan, 'utf-8'));
         controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(palettePlan), planUri);
-        const approvePlan = controller['approvePlan'].bind(controller);
-        let approval: Promise<void> | undefined;
-        override(controller as unknown as { approvePlan: typeof approvePlan }, 'approvePlan', (autopilot: boolean) => approval = approvePlan(autopilot));
-
         beforeWrite = async (content) => {
             if (content.includes('**Status**: Planning')) {
                 await new Promise(resolve => setTimeout(resolve, 150));
@@ -232,10 +245,9 @@ suite('Copilot on Rails scaffold plan approval', () => {
             { command: 'persistPaletteColors', changes: [{ token: 'Accent', hex: '#bbbbbb' }] },
             { command: 'approvePlan', autopilot: false },
         ]) {
-            listeners.forEach(listener => listener(message));
+            view.send(message);
         }
-        await approval;
-        controller.panel.dispose();
+        await view.approval;
 
         const recolored = palettePlan.replace('#111111', '#aaaaaa').replace('#222222', '#bbbbbb');
         assert.strictEqual(
@@ -245,20 +257,66 @@ suite('Copilot on Rails scaffold plan approval', () => {
         assert.strictEqual(await readPlan(), recolored);
     });
 
-    test('guided approval restores a plan without a status row when recording the mode fails partway', async () => {
-        failWrite = (content) => content.includes('**Execution Mode**');
-        await assert.rejects(approve(planWithoutStatus, false), /Could not write the plan/);
-        assert.deepStrictEqual(requests, []);
-        assert.strictEqual(await readPlan(), planWithoutStatus);
-        assert.strictEqual(selfWrites.at(-1), planWithoutStatus);
+    test('a failed launch leaves the plan view ready to approve again', async () => {
+        const view = interceptView();
+        const reloads: (() => void)[] = [];
+        override(vscode.workspace, 'createFileSystemWatcher', (pattern: vscode.RelativePattern) => ({
+            onDidChange: (reload: () => void) => pattern.pattern === 'project-plan.md' && reloads.push(reload),
+            onDidCreate: () => undefined,
+            onDidDelete: () => undefined,
+            dispose: () => undefined,
+        }));
+        const shownStatuses = [parseScaffoldPlanMarkdown(planWithStatus).status];
+        const prototype = ScaffoldPlanViewController.prototype;
+        const updatePlanData = prototype.updatePlanData;
+        override(prototype, 'updatePlanData', function (this: ScaffoldPlanViewController, ...args: Parameters<typeof updatePlanData>) {
+            shownStatuses.push(args[0].status);
+            updatePlanData.apply(this, args);
+        });
+        await fs.writeFile(planUri, Buffer.from(planWithStatus, 'utf-8'));
+        openPlanView(planUri);
+        while (reloads.length === 0) {
+            await new Promise(resolve => setTimeout(resolve, 5));
+        }
+
+        // The event for each write arrives late: just before the next write, or after the last one.
+        const deliverEvent = async () => {
+            reloads.forEach(reload => reload());
+            await new Promise(resolve => setTimeout(resolve, 50));
+        };
+        beforeWrite = deliverEvent;
+        acceptRequest = false;
+        view.send({ command: 'approvePlan', autopilot: false });
+        await view.approval;
+        await deliverEvent();
+
+        assert.ok(requests[0].plan.includes('**Status**: Approved'));
+        assert.strictEqual(await readPlan(), planWithStatus);
+        assert.strictEqual(shownStatuses.at(-1), 'Planning', shownStatuses.join(', '));
     });
 
-    test('Autopilot approval launches with the full plan when recording the mode fails partway', async () => {
-        failWrite = (content) => content.includes('**Execution Mode**');
-        assert.strictEqual(await approve(planWithoutStatus, true), true);
-        assert.ok(requests[0].query.startsWith(AUTOPILOT_QUERY_MARKER));
-        assert.strictEqual(requests[0].plan, planWithoutStatus);
-    });
+    for (const [name, plan] of [['with', planWithStatus], ['without', planWithoutStatus]] as const) {
+        test(`guided approval restores a plan ${name} a status row when the write fails partway`, async () => {
+            failWrite = (content) => content !== plan;
+            await assert.rejects(approve(plan, false), /Could not write the plan/);
+            assert.deepStrictEqual(requests, []);
+            assert.strictEqual(await readPlan(), plan);
+            assert.strictEqual(selfWrites.at(-1), plan);
+            assert.strictEqual(statusWriteSucceeded, 'false');
+        });
+
+        test(`Autopilot approval launches with the full plan ${name} a status row when the write fails partway`, async () => {
+            failWrite = (content) => content !== plan;
+            assert.strictEqual(await approve(plan, true), true);
+            assert.ok(requests[0].query.startsWith(AUTOPILOT_QUERY_MARKER));
+            assert.strictEqual(requests[0].plan, plan);
+        });
+
+        test(`reports whether the status of a plan ${name} a status row was written`, async () => {
+            assert.strictEqual(await approve(plan, false), true);
+            assert.strictEqual(statusWriteSucceeded, String(plan === planWithStatus));
+        });
+    }
 
     test('reports the setup error when restoring the plan also fails', async () => {
         failSetup = true;

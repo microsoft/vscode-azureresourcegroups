@@ -18,7 +18,7 @@ const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
  * `auto` or `guided` value. Other values are prose, including longer words such as `auto-scale`,
  * `auto_` and `auto.json`. Capture group 1 is everything before the value.
  */
-const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w|[/\\][\w.])/i;
+const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w|[/\\]\S)/i;
 
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {
@@ -55,16 +55,22 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
         frontMatterEnd -= lines.splice(i + 1, valueEnd - i - 1).length;
     }
 
+    // Front matter can't contain unindented bold rows, so these `---` lines are rules around plan text.
+    if (lines.slice(1, Math.max(frontMatterEnd, 1)).some(line => /^(?:(?:[>*+-]|\d+[.)])\s*)?\*\*/.test(line))) {
+        frontMatterEnd = -1;
+    }
+
     const row = `**Execution Mode**: ${mode}`;
     let inHeader = true;
-    for (let i = frontMatterEnd + 1; i < lines.length; i++) {
-        inHeader &&= !/^##[ \t]/.test(lines[i]);
+    for (let i = 0; i < lines.length; i++) {
+        const inFrontMatter = i <= frontMatterEnd;
+        inHeader &&= inFrontMatter || !/^##[ \t]/.test(lines[i]);
         // A plain row in the plan header is always metadata. Any other row may be prose.
-        if (inHeader) {
+        if (inHeader && !inFrontMatter) {
             lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, `$1${row}`);
         }
         lines[i] = lines[i].replace(EXECUTION_MODE_VALUE_REGEX, (_full, prefix: string) => {
-            found = true;
+            found ||= !inFrontMatter;
             return `${prefix}${mode}`;
         });
     }
