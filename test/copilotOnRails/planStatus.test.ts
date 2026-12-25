@@ -43,10 +43,16 @@ suite('planStatus', () => {
             '    **Execution Mode:** Auto',
             '    executionMode: auto # app setting',
             '    ```',
+            '> **Execution Mode**: auto',
+            '* **Execution Mode**: auto',
+            '  - **Execution Mode:** Auto',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
         expected[3] = '    **Execution Mode**: guided';
+        expected[6] = '> **Execution Mode**: guided';
+        expected[7] = '* **Execution Mode**: guided';
+        expected[8] = '  - **Execution Mode**: guided';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
