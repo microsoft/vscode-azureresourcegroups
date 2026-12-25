@@ -49,6 +49,10 @@ suite('planStatus', () => {
             '+ **Execution Mode**: auto',
             '> **Execution Mode**: `Auto` (set by an earlier run)',
             '> **Execution Mode**: **auto**',
+            '1. **Execution Mode**: auto',
+            '2) **Execution Mode**: _auto_',
+            '- [ ] **Execution Mode**: auto',
+            '3. [x] **Execution Mode**: auto',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
@@ -59,6 +63,10 @@ suite('planStatus', () => {
         expected[9] = '+ **Execution Mode**: guided';
         expected[10] = '> **Execution Mode**: `guided` (set by an earlier run)';
         expected[11] = '> **Execution Mode**: **guided**';
+        expected[12] = '1. **Execution Mode**: guided';
+        expected[13] = '2) **Execution Mode**: _guided_';
+        expected[14] = '- [ ] **Execution Mode**: guided';
+        expected[15] = '3. [x] **Execution Mode**: guided';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
@@ -69,6 +77,8 @@ suite('planStatus', () => {
             '- **Execution Mode**: Auto-scale the import worker.',
             '- **Execution Mode**: Auto\u2011scale the import worker.',
             '***Execution Mode**: auto*',
+            '- **Execution Mode**: auto_',
+            '1. **Execution Mode**: Run imports in a separate worker.',
         ]) {
             assert.strictEqual(
                 setProjectPlanExecutionMode(`# Plan\n${prose}\n`, 'guided'),
@@ -83,6 +93,22 @@ suite('planStatus', () => {
                 setProjectPlanExecutionMode(`---\n${key}: auto # previous run\n---\n`, 'guided'),
                 `---\n${key}: guided # previous run\n---\n`,
             );
+        }
+    });
+
+    test('replaces a front matter value on the lines below its key and nothing after it', () => {
+        for (const [frontMatter, expected] of [
+            ['executionMode: |-\n  auto\nowner: me', 'executionMode: guided\nowner: me'],
+            ['executionMode: >\n  auto\n  run', 'executionMode: guided'],
+            ['executionMode:\n  auto\n\nowner: me', 'executionMode: guided\n\nowner: me'],
+            ['executionMode: # previous run\n  auto', 'executionMode: guided # previous run'],
+            ['plan:\n  executionMode: |-\n    auto\n  owner: me', 'plan:\n  executionMode: guided\n  owner: me'],
+            ['executionMode: auto\n  owner: me', 'executionMode: guided\n  owner: me'],
+        ]) {
+            const plan = `---\n${frontMatter}\n---\n  Indented text\n`;
+            const updated = `---\n${expected}\n---\n  Indented text\n`;
+            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
+            assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
         }
     });
 

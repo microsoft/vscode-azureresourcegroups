@@ -13,6 +13,13 @@ import * as vscode from 'vscode';
  */
 const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
 
+/**
+ * Matches a quoted or list item `**Execution Mode**` row up to the end of its `auto` or
+ * `guided` value. Other values are prose, including longer words such as `auto-scale` and
+ * `auto_`. Capture group 1 is everything before the value.
+ */
+const MARKED_EXECUTION_MODE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)+(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-])/i;
+
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {
     if (!STATUS_LINE_REGEX.test(content)) {
@@ -27,13 +34,21 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
  */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
     const lines = content.split('\n');
-    const frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
+    let frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
     let found = false;
     for (let i = 1; i < frontMatterEnd; i++) {
-        lines[i] = lines[i].replace(/^(\s*(?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
-            found = true;
-            return `${key}${mode}`;
-        });
+        const match = /^((\s*)(?:executionMode|"executionMode"|'executionMode')[ \t]*:)(?:[ \t]*([^\s#]+)|(?=\s|$))/i.exec(lines[i]);
+        if (!match) {
+            continue;
+        }
+        found = true;
+        const [full, key, indent, value] = match;
+        lines[i] = `${key} ${mode}${lines[i].slice(full.length)}`;
+        // An empty or block (`|`, `>`) value continues on the deeper indented lines below the key.
+        while ((!value || /^[|>]/.test(value)) && i + 1 < frontMatterEnd && lines[i + 1].search(/\S/) > indent.length) {
+            lines.splice(i + 1, 1);
+            frontMatterEnd--;
+        }
     }
 
     const row = `**Execution Mode**: ${mode}`;
@@ -42,8 +57,7 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
             found = true;
             return `${indent}${row}`;
         });
-        // A quoted or list item row may be prose, so replace only an `auto` or `guided` value.
-        lines[i] = lines[i].replace(/^(\s*(?:(?:>|[*+-]\s)\s*)+\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:auto|guided)(?!_*[a-z\d\u2010-\u2015-])/i, (_full, prefix: string) => {
+        lines[i] = lines[i].replace(MARKED_EXECUTION_MODE_REGEX, (_full, prefix: string) => {
             found = true;
             return `${prefix}${mode}`;
         });
