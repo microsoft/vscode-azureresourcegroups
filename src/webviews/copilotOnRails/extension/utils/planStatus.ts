@@ -14,11 +14,11 @@ import * as vscode from 'vscode';
 const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
 
 /**
- * Matches an `**Execution Mode**` row, which may be quoted or a list item, up to the end of its
- * `auto` or `guided` value. Other values are prose, including longer words such as `auto-scale`,
- * `auto_` and `auto.json`. Capture group 1 is everything before the value.
+ * Matches the mode word of an `**Execution Mode**` row, which may be quoted or a list item, or of an
+ * `executionMode` key. Longer words such as `auto-scale`, `auto_` and `auto.json` are prose. Capture
+ * group 1 is everything before the word; group 2 is set only for a row.
  */
-const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w|[/\\]\S)/i;
+const EXECUTION_MODE_REGEX = /^(\s*(?:((?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*))|["']?executionMode["']?\s*:)\s*["'`*_]*)(?:(?<=_)(?:autopilot|auto|guided)|(?:autopilot|auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w|[/\\]\S)/i;
 
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {
@@ -29,57 +29,25 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 }
 
 /**
- * Sets the execution mode that agents read from plan markdown: an `executionMode` front matter
- * key and every `**Execution Mode**` row. Adds the row when neither exists.
+ * Sets the mode word in every `**Execution Mode**` row and `executionMode` key of plan markdown, and
+ * adds the row if none has a mode word. Never removes other text.
  */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
-    const lines = content.split('\n');
-    let frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
-    let found = false;
-    for (let i = 1; i < frontMatterEnd; i++) {
-        // An indented key may be nested or example text, so change only its value and still add the row.
-        lines[i] = lines[i].replace(/^(\s+(?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*["']?)(?:auto|guided)(?=["']?\s*(?:#|$))/i, `$1${mode}`);
-
-        const match = /^((?:executionMode|"executionMode"|'executionMode')[ \t]*:)(?:[ \t]*([^\s#]+)|(?=\s|$))/i.exec(lines[i]);
-        if (!match) {
-            continue;
-        }
-        found = true;
-        const [full, key, value] = match;
-        lines[i] = `${key} ${mode}${lines[i].slice(full.length)}`;
-        // An empty or block (`|`, `>`) value continues on the indented lines below the key.
-        let valueEnd = i + 1;
-        while ((!value || /^[|>]/.test(value)) && valueEnd < frontMatterEnd && /^\s+\S/.test(lines[valueEnd])) {
-            valueEnd++;
-        }
-        frontMatterEnd -= lines.splice(i + 1, valueEnd - i - 1).length;
-    }
-
-    // Front matter can't contain unindented bold rows, so these `---` lines are rules around plan text.
-    if (lines.slice(1, Math.max(frontMatterEnd, 1)).some(line => /^(?:(?:[>*+-]|\d+[.)])\s*)?\*\*/.test(line))) {
-        frontMatterEnd = -1;
-    }
-
-    const row = `**Execution Mode**: ${mode}`;
-    let inHeader = true;
-    for (let i = 0; i < lines.length; i++) {
-        const inFrontMatter = i <= frontMatterEnd;
-        inHeader &&= inFrontMatter || !/^##[ \t]/.test(lines[i]);
-        // A plain row in the plan header is always metadata. Any other row may be prose.
-        if (inHeader && !inFrontMatter) {
-            lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, `$1${row}`);
-        }
-        lines[i] = lines[i].replace(EXECUTION_MODE_VALUE_REGEX, (_full, prefix: string) => {
-            found ||= !inFrontMatter;
-            return `${prefix}${mode}`;
-        });
-    }
-    if (found) {
+    let hasRow = false;
+    const lines = content.split('\n').map(line => line.replace(EXECUTION_MODE_REGEX, (_full, prefix: string, row?: string) => {
+        hasRow ||= !!row;
+        return `${prefix}${mode}`;
+    }));
+    if (hasRow) {
         return lines.join('\n');
     }
 
     // Insert the row next to the existing **Mode**/**Status** header lines;
-    // otherwise after the first heading; otherwise at the top.
+    // otherwise after the first heading; otherwise at the top. Never insert it into front matter,
+    // which can't contain a bold row: if one comes first, the opening `---` is only a rule.
+    const blockEnd = lines.findIndex((line, i) => i > 0 && /^(?:(?:---|\.\.\.)\s*$|\*\*)/.test(line));
+    const frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) && !lines[blockEnd]?.startsWith('**') ? blockEnd : -1;
+    const row = `**Execution Mode**: ${mode}`;
     const lineEnd = content.includes('\r\n') ? '\r' : '';
     const headerAt = [/^\s*\*\*Mode\*\*\s*:/i, /^\s*\*\*Status\*\*\s*:/i, /^\s*# /]
         .map(pattern => lines.findIndex((line, i) => i > frontMatterEnd && pattern.test(line)))

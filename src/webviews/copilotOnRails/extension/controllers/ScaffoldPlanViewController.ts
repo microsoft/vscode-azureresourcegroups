@@ -308,9 +308,9 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         }
     }
 
+    /** Skips `onSelfWrite` so the plan view reloads, in case it loaded other text during the approval. */
     private async restorePlan(planUri: vscode.Uri, content: string): Promise<void> {
         await vscode.workspace.fs.writeFile(planUri, Buffer.from(content, 'utf-8'));
-        this.onSelfWrite?.(content);
     }
 
     /** Restores the plan and chat permissions after an approval that did not launch the agent. */

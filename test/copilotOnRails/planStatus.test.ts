@@ -35,13 +35,13 @@ suite('planStatus', () => {
         assert.strictEqual(replaceProjectPlanStatus('# Project Plan\nStatus: Planning', 'Approved'), undefined);
     });
 
-    test('updates every execution mode row but not a fenced app setting', () => {
+    test('updates the mode word in every execution mode row and key', () => {
         const plan = [
             '# Plan',
             '**Execution Mode**: auto',
             '    ```yaml',
             '    **Execution Mode:** Auto',
-            '    executionMode: auto # app setting',
+            '    executionMode: auto # previous run',
             '    ```',
             '> **Execution Mode**: auto',
             '* **Execution Mode**: auto',
@@ -56,10 +56,12 @@ suite('planStatus', () => {
             '- **Execution Mode**: auto.',
             '## 1. Project Overview',
             '**Execution Mode**: Auto (set by an earlier run)',
+            '**Execution Mode**: autopilot',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
-        expected[3] = '    **Execution Mode**: guided';
+        expected[3] = '    **Execution Mode:** guided';
+        expected[4] = '    executionMode: guided # previous run';
         expected[6] = '> **Execution Mode**: guided';
         expected[7] = '* **Execution Mode**: guided';
         expected[8] = '  - **Execution Mode:** guided';
@@ -72,11 +74,12 @@ suite('planStatus', () => {
         expected[15] = '3. [x] **Execution Mode**: guided';
         expected[16] = '- **Execution Mode**: guided.';
         expected[18] = '**Execution Mode**: guided (set by an earlier run)';
+        expected[19] = '**Execution Mode**: guided';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
 
-    test('keeps prose that starts with an execution mode label and adds the row', () => {
+    test('keeps text without a mode word and adds the row', () => {
         for (const prose of [
             '- **Execution Mode**: Run imports in a separate worker.',
             '- **Execution Mode**: Auto-scale the import worker.',
@@ -88,8 +91,12 @@ suite('planStatus', () => {
             '1. **Execution Mode**: `auto/imports.json` defines the import worker.',
             '1. **Execution Mode**: `auto/.env` configures the import worker.',
             '1. **Execution Mode**: auto/`imports` contains the import worker.',
+            '**Execution Mode**: `auto/` contains the import worker.',
+            '**Execution Mode**:',
+            'executionMode: auto-scale',
+            'executionMode: |-\n  auto',
+            '{ executionMode: auto, owner: me }',
             '## 1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
-            '##\t1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
         ]) {
             assert.strictEqual(
                 setProjectPlanExecutionMode(`# Plan\n${prose}\n`, 'guided'),
@@ -98,56 +105,20 @@ suite('planStatus', () => {
         }
     });
 
-    test('updates plain and quoted front matter keys', () => {
-        for (const key of ['executionMode', '"executionMode"', "'executionMode'"]) {
-            assert.strictEqual(
-                setProjectPlanExecutionMode(`---\n${key}: auto # previous run\n---\n`, 'guided'),
-                `---\n${key}: guided # previous run\n---\n`,
-            );
-        }
-    });
+    for (const end of ['---', '...']) {
+        test(`updates execution mode keys and adds the row after front matter closed with ${end}`, () => {
+            for (const key of ['executionMode', '"executionMode"', "'executionMode'", 'plan:\n  executionMode']) {
+                const plan = `---\n${key}: auto # previous run\n${end}\n# Plan\n`;
+                const updated = `---\n${key}: guided # previous run\n${end}\n# Plan\n**Execution Mode**: guided\n`;
+                assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
+                assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
+            }
+        });
+    }
 
-    test('replaces a front matter value on the lines below its key and nothing after it', () => {
-        for (const [frontMatter, expected] of [
-            ['executionMode: |-\n  auto\nowner: me', 'executionMode: guided\nowner: me'],
-            ['executionMode: >\n  auto\n  run', 'executionMode: guided'],
-            ['executionMode:\n  auto\n\nowner: me', 'executionMode: guided\n\nowner: me'],
-            ['executionMode: # previous run\n  auto', 'executionMode: guided # previous run'],
-            ['executionMode: auto\n  owner: me', 'executionMode: guided\n  owner: me'],
-        ]) {
-            const plan = `---\n${frontMatter}\n---\n  Indented text\n`;
-            const updated = `---\n${expected}\n---\n  Indented text\n`;
-            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
-            assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
-        }
-    });
-
-    test('updates rows between rules that are not front matter', () => {
-        for (const marker of ['', '> ', '- ']) {
-            const plan = `---\n${marker}**Status**: Planning\n${marker}**Execution Mode**: auto\n---\n# Plan\n`;
-            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), plan.replace('auto', 'guided'));
-        }
-    });
-
-    test('changes only the value of indented front matter text and still adds the row', () => {
-        for (const [frontMatter, expected] of [
-            ['plan:\n  executionMode: auto # previous run', 'plan:\n  executionMode: guided # previous run'],
-            ['notes: |-\n  executionMode: |-\n    auto', 'notes: |-\n  executionMode: |-\n    auto'],
-            ['notes: |-\n  **Execution Mode**: auto', 'notes: |-\n  **Execution Mode**: guided'],
-        ]) {
-            const plan = `---\n${frontMatter}\n---\n# Plan\n`;
-            const updated = `---\n${expected}\n---\n# Plan\n**Execution Mode**: guided\n`;
-            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
-            assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
-        }
-    });
-
-    test('replaces a very long front matter value quickly', () => {
-        const plan = `---\nexecutionMode: |-\n${'  auto\n'.repeat(200_000)}---\n`;
-        const start = performance.now();
-        assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), '---\nexecutionMode: guided\n---\n');
-        const elapsed = performance.now() - start;
-        assert.ok(elapsed < 2000, `took ${elapsed} ms`);
+    test('keeps a sentence below an empty execution mode key between two rules', () => {
+        const plan = '---\nexecutionMode:\n  Choose between scheduled and manual imports.\n---\n# Plan\n';
+        assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), `${plan}**Execution Mode**: guided\n`);
     });
 
     test('adds a missing execution mode row next to the plan metadata', () => {

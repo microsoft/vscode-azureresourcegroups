@@ -28,6 +28,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
     let failRestore: boolean;
     let failWrite: ((content: string) => boolean) | undefined;
     let beforeWrite: ((content: string) => Promise<void>) | undefined;
+    let deliverEvent: (() => Promise<void>) | undefined;
     let acceptRequest: boolean;
     let onRequest: ((controller: ScaffoldPlanViewController) => Promise<void>) | undefined;
     let controller: ScaffoldPlanViewController;
@@ -108,6 +109,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
         failRestore = false;
         failWrite = undefined;
         beforeWrite = undefined;
+        deliverEvent = undefined;
         onRequest = undefined;
         logs = [];
         acceptRequest = true;
@@ -129,7 +131,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
             writeFile: async (uri: vscode.Uri, content: Uint8Array) => {
                 await beforeWrite?.(Buffer.from(content).toString('utf-8'));
                 if (failWrite?.(Buffer.from(content).toString('utf-8'))) {
-                    await fs.writeFile(uri, content.slice(0, 10));
+                    await fs.writeFile(uri, content.slice(0, 40));
                     throw new Error('Could not write the plan');
                 }
                 await fs.writeFile(uri, content);
@@ -183,7 +185,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
             await assert.rejects(approve(plan, true), /Could not update autoApprove/);
             assert.deepStrictEqual(requests, []);
             assert.strictEqual(await readPlan(), plan);
-            assert.strictEqual(selfWrites.at(-1), plan);
         });
 
         test(`restores a plan ${name} a status row when the Autopilot launch fails`, async () => {
@@ -191,7 +192,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
             assert.strictEqual(await approve(plan, true), false);
             assert.match(requests[0].plan, /^\*\*Execution Mode\*\*: auto$/m);
             assert.strictEqual(await readPlan(), plan);
-            assert.strictEqual(selfWrites.at(-1), plan);
         });
     }
 
@@ -257,7 +257,11 @@ suite('Copilot on Rails scaffold plan approval', () => {
         assert.strictEqual(await readPlan(), recolored);
     });
 
-    test('a failed launch leaves the plan view ready to approve again', async () => {
+    /**
+     * Approves from the real plan view and returns each status it shows. File events arrive late: just
+     * before the next write, or after the last one.
+     */
+    async function approveInOpenView(plan: string, colors?: object[]): Promise<string[]> {
         const view = interceptView();
         const reloads: (() => void)[] = [];
         override(vscode.workspace, 'createFileSystemWatcher', (pattern: vscode.RelativePattern) => ({
@@ -266,34 +270,65 @@ suite('Copilot on Rails scaffold plan approval', () => {
             onDidDelete: () => undefined,
             dispose: () => undefined,
         }));
-        const shownStatuses = [parseScaffoldPlanMarkdown(planWithStatus).status];
+        const shownStatuses = [parseScaffoldPlanMarkdown(plan).status];
         const prototype = ScaffoldPlanViewController.prototype;
         const updatePlanData = prototype.updatePlanData;
         override(prototype, 'updatePlanData', function (this: ScaffoldPlanViewController, ...args: Parameters<typeof updatePlanData>) {
             shownStatuses.push(args[0].status);
             updatePlanData.apply(this, args);
         });
-        await fs.writeFile(planUri, Buffer.from(planWithStatus, 'utf-8'));
+        await fs.writeFile(planUri, Buffer.from(plan, 'utf-8'));
         openPlanView(planUri);
         while (reloads.length === 0) {
             await new Promise(resolve => setTimeout(resolve, 5));
         }
 
-        // The event for each write arrives late: just before the next write, or after the last one.
-        const deliverEvent = async () => {
+        deliverEvent = async () => {
             reloads.forEach(reload => reload());
             await new Promise(resolve => setTimeout(resolve, 50));
         };
         beforeWrite = deliverEvent;
-        acceptRequest = false;
+        if (colors) {
+            view.send({ command: 'persistPaletteColors', changes: colors });
+        }
         view.send({ command: 'approvePlan', autopilot: false });
         await view.approval;
         await deliverEvent();
+        return shownStatuses;
+    }
 
+    test('a failed launch leaves the plan view ready to approve again', async () => {
+        acceptRequest = false;
+        const shownStatuses = await approveInOpenView(planWithStatus);
         assert.ok(requests[0].plan.includes('**Status**: Approved'));
         assert.strictEqual(await readPlan(), planWithStatus);
         assert.strictEqual(shownStatuses.at(-1), 'Planning', shownStatuses.join(', '));
     });
+
+    test('a failed launch leaves the plan view ready to approve again after the plan was edited meanwhile', async () => {
+        acceptRequest = false;
+        onRequest = async () => {
+            await fs.writeFile(planUri, Buffer.from(`${await readPlan()}An edit.\n`, 'utf-8'));
+            await deliverEvent?.();
+        };
+        const shownStatuses = await approveInOpenView(planWithStatus);
+        assert.ok(shownStatuses.includes('Approved'), shownStatuses.join(', '));
+        assert.strictEqual(await readPlan(), planWithStatus);
+        assert.strictEqual(shownStatuses.at(-1), 'Planning', shownStatuses.join(', '));
+    });
+
+    for (const recolored of [false, true]) {
+        test(`a write that fails partway leaves the plan view ready to approve again${recolored ? ' after a color pick' : ''}`, async () => {
+            // The color pick announces the same text that the failed approval restores.
+            const palettePlan = `${planWithStatus}\n| Token | Hex |\n|---|---|\n| Primary | #111111 |\n`;
+            failWrite = (content) => content.includes('**Status**: Approved');
+            const shownStatuses = await approveInOpenView(palettePlan, recolored ? [{ token: 'Primary', hex: '#aaaaaa' }] : undefined);
+            assert.deepStrictEqual(requests, []);
+            assert.ok(shownStatuses.includes('Approved'), shownStatuses.join(', '));
+            assert.strictEqual(await readPlan(), recolored ? palettePlan.replace('#111111', '#aaaaaa') : palettePlan);
+            assert.strictEqual(shownStatuses.at(-1), 'Planning', shownStatuses.join(', '));
+        });
+    }
 
     for (const [name, plan] of [['with', planWithStatus], ['without', planWithoutStatus]] as const) {
         test(`guided approval restores a plan ${name} a status row when the write fails partway`, async () => {
@@ -301,7 +336,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
             await assert.rejects(approve(plan, false), /Could not write the plan/);
             assert.deepStrictEqual(requests, []);
             assert.strictEqual(await readPlan(), plan);
-            assert.strictEqual(selfWrites.at(-1), plan);
             assert.strictEqual(statusWriteSucceeded, 'false');
         });
 
