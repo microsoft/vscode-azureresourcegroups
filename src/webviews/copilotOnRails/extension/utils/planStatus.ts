@@ -18,7 +18,7 @@ const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
  * `auto` or `guided` value. Other values are prose, including longer words such as `auto-scale`,
  * `auto_` and `auto.json`. Capture group 1 is everything before the value.
  */
-const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|[./\\]\w)/i;
+const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w|[/\\][\w.])/i;
 
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {

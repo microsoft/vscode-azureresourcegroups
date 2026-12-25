@@ -86,6 +86,7 @@ suite('planStatus', () => {
             '1. **Execution Mode**: Run imports in a separate worker.',
             '1. **Execution Mode**: `auto.json` defines the import worker.',
             '1. **Execution Mode**: `auto/imports.json` defines the import worker.',
+            '1. **Execution Mode**: `auto/.env` configures the import worker.',
             '## 1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
             '##\t1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
         ]) {

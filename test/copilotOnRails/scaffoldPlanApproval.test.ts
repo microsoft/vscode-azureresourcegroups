@@ -26,6 +26,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
     let failSetup: boolean;
     let failRestore: boolean;
     let failWrite: ((content: string) => boolean) | undefined;
+    let beforeWrite: ((content: string) => Promise<void>) | undefined;
     let acceptRequest: boolean;
     let onRequest: ((controller: ScaffoldPlanViewController) => Promise<void>) | undefined;
     let controller: ScaffoldPlanViewController;
@@ -80,6 +81,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
         failSetup = false;
         failRestore = false;
         failWrite = undefined;
+        beforeWrite = undefined;
         onRequest = undefined;
         logs = [];
         acceptRequest = true;
@@ -99,6 +101,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
         override(vscode.workspace, 'fs', {
             readFile: (uri: vscode.Uri) => fs.readFile(uri),
             writeFile: async (uri: vscode.Uri, content: Uint8Array) => {
+                await beforeWrite?.(Buffer.from(content).toString('utf-8'));
                 if (failWrite?.(Buffer.from(content).toString('utf-8'))) {
                     await fs.writeFile(uri, content.slice(0, 10));
                     throw new Error('Could not write the plan');
@@ -199,6 +202,48 @@ suite('Copilot on Rails scaffold plan approval', () => {
             assert.strictEqual(await readPlan(), planWithStatus);
         });
     }
+
+    test('approval waits for the color picks the view sent before it', async () => {
+        const palettePlan = `${planWithStatus}\n| Token | Hex |\n|---|---|\n| Primary | #111111 |\n| Accent | #222222 |\n`;
+        const listeners: ((message: unknown) => unknown)[] = [];
+        const createPanel = vscode.window.createWebviewPanel;
+        override(vscode.window, 'createWebviewPanel', (...args: Parameters<typeof createPanel>) => {
+            const panel = createPanel(...args);
+            override(panel.webview, 'onDidReceiveMessage', (listener: (message: unknown) => unknown) => {
+                listeners.push(listener);
+                return new vscode.Disposable(() => undefined);
+            });
+            return panel;
+        });
+        await fs.writeFile(planUri, Buffer.from(palettePlan, 'utf-8'));
+        controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(palettePlan), planUri);
+        const approvePlan = controller['approvePlan'].bind(controller);
+        let approval: Promise<void> | undefined;
+        override(controller as unknown as { approvePlan: typeof approvePlan }, 'approvePlan', (autopilot: boolean) => approval = approvePlan(autopilot));
+
+        beforeWrite = async (content) => {
+            if (content.includes('**Status**: Planning')) {
+                await new Promise(resolve => setTimeout(resolve, 150));
+            }
+        };
+        acceptRequest = false;
+        for (const message of [
+            { command: 'persistPaletteColors', changes: [{ token: 'Primary', hex: '#aaaaaa' }] },
+            { command: 'persistPaletteColors', changes: [{ token: 'Accent', hex: '#bbbbbb' }] },
+            { command: 'approvePlan', autopilot: false },
+        ]) {
+            listeners.forEach(listener => listener(message));
+        }
+        await approval;
+        controller.panel.dispose();
+
+        const recolored = palettePlan.replace('#111111', '#aaaaaa').replace('#222222', '#bbbbbb');
+        assert.strictEqual(
+            requests[0].plan,
+            recolored.replace('Planning', 'Approved').replace('**Mode**: NEW\n', '**Mode**: NEW\n**Execution Mode**: guided\n'),
+        );
+        assert.strictEqual(await readPlan(), recolored);
+    });
 
     test('guided approval restores a plan without a status row when recording the mode fails partway', async () => {
         failWrite = (content) => content.includes('**Execution Mode**');

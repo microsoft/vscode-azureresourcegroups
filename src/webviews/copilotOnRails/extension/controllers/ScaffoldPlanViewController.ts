@@ -34,6 +34,8 @@ let planApprovalInProgress = false;
 export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<Record<string, never>> {
     private sourceFileUri: vscode.Uri | undefined;
     private planData: ScaffoldPlanData;
+    /** Settles when every palette save so far has finished. Never rejects. */
+    private paletteSaves: Promise<void> = Promise.resolve();
     private previewFolderUri: vscode.Uri | undefined;
     private previewWatcher: vscode.Disposable | undefined;
     private _isRefreshingPrereqs = false;
@@ -65,9 +67,11 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
                 case 'approvePlan':
                     void this.approvePlan(!!message.autopilot);
                     break;
-                case 'persistPaletteColors':
-                    void this.persistPaletteColors(message.changes);
+                case 'persistPaletteColors': {
+                    const planUri = this.sourceFileUri;
+                    this.paletteSaves = this.paletteSaves.then(() => this.persistPaletteColors(planUri, message.changes));
                     break;
+                }
                 case 'submitPlanFeedback': {
                     const query = message.prompt?.trim();
                     if (!query) {
@@ -92,8 +96,8 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
      * directly (no agent round-trip); the self-write notifier suppresses the echo
      * reload so pending feedback edits are not wiped.
      */
-    private async persistPaletteColors(changes: { token?: string; hex?: string }[] | undefined): Promise<void> {
-        if (!this.sourceFileUri || !Array.isArray(changes) || changes.length === 0) {
+    private async persistPaletteColors(planUri: vscode.Uri | undefined, changes: { token?: string; hex?: string }[] | undefined): Promise<void> {
+        if (!planUri || !Array.isArray(changes) || changes.length === 0) {
             return;
         }
         const valid = changes.filter(
@@ -103,13 +107,13 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
             return;
         }
         try {
-            const raw = Buffer.from(await vscode.workspace.fs.readFile(this.sourceFileUri)).toString('utf-8');
+            const raw = Buffer.from(await vscode.workspace.fs.readFile(planUri)).toString('utf-8');
             const updated = applyPaletteHexToMarkdown(raw, valid);
             if (updated === raw) {
                 return;
             }
             this.onSelfWrite?.(updated);
-            await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(updated, 'utf-8'));
+            await vscode.workspace.fs.writeFile(planUri, Buffer.from(updated, 'utf-8'));
         } catch (err) {
             ext.outputChannel.appendLog(`[ScaffoldPlanView] palette persist failed: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -174,6 +178,9 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         setCorProp(context, 'autopilot', confirmedAutopilot);
 
         await ensureAgentInstructions(context, 'azure-project-scaffold');
+
+        // The view sends pending color picks just before the approval, so let them reach the plan first.
+        await this.paletteSaves;
 
         let planBeforeApproval = planUri
             ? await writeProjectPlanStatusAtUri(planUri, ProjectPlanStatus.approved)
