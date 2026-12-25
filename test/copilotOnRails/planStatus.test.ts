@@ -53,6 +53,9 @@ suite('planStatus', () => {
             '2) **Execution Mode**: _auto_',
             '- [ ] **Execution Mode**: auto',
             '3. [x] **Execution Mode**: auto',
+            '- **Execution Mode**: auto.',
+            '## 1. Project Overview',
+            '**Execution Mode**: Auto (set by an earlier run)',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
@@ -67,6 +70,8 @@ suite('planStatus', () => {
         expected[13] = '2) **Execution Mode**: _guided_';
         expected[14] = '- [ ] **Execution Mode**: guided';
         expected[15] = '3. [x] **Execution Mode**: guided';
+        expected[16] = '- **Execution Mode**: guided.';
+        expected[18] = '**Execution Mode**: guided (set by an earlier run)';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
@@ -79,6 +84,8 @@ suite('planStatus', () => {
             '***Execution Mode**: auto*',
             '- **Execution Mode**: auto_',
             '1. **Execution Mode**: Run imports in a separate worker.',
+            '1. **Execution Mode**: `auto.json` defines the import worker.',
+            '## 1. Project Overview\n**Execution Mode**: Choose between scheduled and manual imports.',
         ]) {
             assert.strictEqual(
                 setProjectPlanExecutionMode(`# Plan\n${prose}\n`, 'guided'),
@@ -87,8 +94,8 @@ suite('planStatus', () => {
         }
     });
 
-    test('updates plain, quoted and indented front matter keys', () => {
-        for (const key of ['executionMode', '"executionMode"', "'executionMode'", '  executionMode']) {
+    test('updates plain and quoted front matter keys', () => {
+        for (const key of ['executionMode', '"executionMode"', "'executionMode'"]) {
             assert.strictEqual(
                 setProjectPlanExecutionMode(`---\n${key}: auto # previous run\n---\n`, 'guided'),
                 `---\n${key}: guided # previous run\n---\n`,
@@ -102,7 +109,6 @@ suite('planStatus', () => {
             ['executionMode: >\n  auto\n  run', 'executionMode: guided'],
             ['executionMode:\n  auto\n\nowner: me', 'executionMode: guided\n\nowner: me'],
             ['executionMode: # previous run\n  auto', 'executionMode: guided # previous run'],
-            ['plan:\n  executionMode: |-\n    auto\n  owner: me', 'plan:\n  executionMode: guided\n  owner: me'],
             ['executionMode: auto\n  owner: me', 'executionMode: guided\n  owner: me'],
         ]) {
             const plan = `---\n${frontMatter}\n---\n  Indented text\n`;
@@ -110,6 +116,26 @@ suite('planStatus', () => {
             assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
             assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
         }
+    });
+
+    test('changes only the value of an indented front matter key and still adds the row', () => {
+        for (const [frontMatter, expected] of [
+            ['plan:\n  executionMode: auto # previous run', 'plan:\n  executionMode: guided # previous run'],
+            ['notes: |-\n  executionMode: |-\n    auto', 'notes: |-\n  executionMode: |-\n    auto'],
+        ]) {
+            const plan = `---\n${frontMatter}\n---\n# Plan\n`;
+            const updated = `---\n${expected}\n---\n# Plan\n**Execution Mode**: guided\n`;
+            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), updated);
+            assert.strictEqual(setProjectPlanExecutionMode(plan.replace(/\n/g, '\r\n'), 'guided'), updated.replace(/\n/g, '\r\n'));
+        }
+    });
+
+    test('replaces a very long front matter value quickly', () => {
+        const plan = `---\nexecutionMode: |-\n${'  auto\n'.repeat(200_000)}---\n`;
+        const start = performance.now();
+        assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), '---\nexecutionMode: guided\n---\n');
+        const elapsed = performance.now() - start;
+        assert.ok(elapsed < 2000, `took ${elapsed} ms`);
     });
 
     test('adds a missing execution mode row next to the plan metadata', () => {

@@ -14,11 +14,11 @@ import * as vscode from 'vscode';
 const STATUS_LINE_REGEX = /^(\*\*Status\*\*:[ \t]*)([^\r\n]*)/m;
 
 /**
- * Matches a quoted or list item `**Execution Mode**` row up to the end of its `auto` or
- * `guided` value. Other values are prose, including longer words such as `auto-scale` and
- * `auto_`. Capture group 1 is everything before the value.
+ * Matches an `**Execution Mode**` row, which may be quoted or a list item, up to the end of its
+ * `auto` or `guided` value. Other values are prose, including longer words such as `auto-scale`,
+ * `auto_` and `auto.json`. Capture group 1 is everything before the value.
  */
-const MARKED_EXECUTION_MODE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)+(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-])/i;
+const EXECUTION_MODE_VALUE_REGEX = /^(\s*(?:(?:>|(?:[*+-]|\d+[.)])\s)\s*)*(?:\[[ x]\]\s+)?\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:(?<=_)(?:auto|guided)|(?:auto|guided)(?!_))(?!_*[a-z\d\u2010-\u2015-]|\.\w)/i;
 
 /** Replaces only the canonical status metadata value in plan markdown. */
 export function replaceProjectPlanStatus(content: string, newStatus: string): string | undefined {
@@ -37,27 +37,33 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
     let frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
     let found = false;
     for (let i = 1; i < frontMatterEnd; i++) {
-        const match = /^((\s*)(?:executionMode|"executionMode"|'executionMode')[ \t]*:)(?:[ \t]*([^\s#]+)|(?=\s|$))/i.exec(lines[i]);
+        // An indented key may be nested or example text, so change only its value and still add the row.
+        lines[i] = lines[i].replace(/^(\s+(?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*["']?)(?:auto|guided)(?=["']?\s*(?:#|$))/i, `$1${mode}`);
+
+        const match = /^((?:executionMode|"executionMode"|'executionMode')[ \t]*:)(?:[ \t]*([^\s#]+)|(?=\s|$))/i.exec(lines[i]);
         if (!match) {
             continue;
         }
         found = true;
-        const [full, key, indent, value] = match;
+        const [full, key, value] = match;
         lines[i] = `${key} ${mode}${lines[i].slice(full.length)}`;
-        // An empty or block (`|`, `>`) value continues on the deeper indented lines below the key.
-        while ((!value || /^[|>]/.test(value)) && i + 1 < frontMatterEnd && lines[i + 1].search(/\S/) > indent.length) {
-            lines.splice(i + 1, 1);
-            frontMatterEnd--;
+        // An empty or block (`|`, `>`) value continues on the indented lines below the key.
+        let valueEnd = i + 1;
+        while ((!value || /^[|>]/.test(value)) && valueEnd < frontMatterEnd && /^\s+\S/.test(lines[valueEnd])) {
+            valueEnd++;
         }
+        frontMatterEnd -= lines.splice(i + 1, valueEnd - i - 1).length;
     }
 
     const row = `**Execution Mode**: ${mode}`;
+    let inHeader = true;
     for (let i = frontMatterEnd + 1; i < lines.length; i++) {
-        lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, (_full, indent: string) => {
-            found = true;
-            return `${indent}${row}`;
-        });
-        lines[i] = lines[i].replace(MARKED_EXECUTION_MODE_REGEX, (_full, prefix: string) => {
+        inHeader &&= !lines[i].startsWith('## ');
+        // A plain row in the plan header is always metadata. Any other row may be prose.
+        if (inHeader) {
+            lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, `$1${row}`);
+        }
+        lines[i] = lines[i].replace(EXECUTION_MODE_VALUE_REGEX, (_full, prefix: string) => {
             found = true;
             return `${prefix}${mode}`;
         });

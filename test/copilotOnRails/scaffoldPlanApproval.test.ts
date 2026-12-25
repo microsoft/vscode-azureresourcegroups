@@ -100,6 +100,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
             readFile: (uri: vscode.Uri) => fs.readFile(uri),
             writeFile: async (uri: vscode.Uri, content: Uint8Array) => {
                 if (failWrite?.(Buffer.from(content).toString('utf-8'))) {
+                    await fs.writeFile(uri, content.slice(0, 10));
                     throw new Error('Could not write the plan');
                 }
                 await fs.writeFile(uri, content);
@@ -198,6 +199,21 @@ suite('Copilot on Rails scaffold plan approval', () => {
             assert.strictEqual(await readPlan(), planWithStatus);
         });
     }
+
+    test('guided approval restores a plan without a status row when recording the mode fails partway', async () => {
+        failWrite = (content) => content.includes('**Execution Mode**');
+        await assert.rejects(approve(planWithoutStatus, false), /Could not write the plan/);
+        assert.deepStrictEqual(requests, []);
+        assert.strictEqual(await readPlan(), planWithoutStatus);
+        assert.strictEqual(selfWrites.at(-1), planWithoutStatus);
+    });
+
+    test('Autopilot approval launches with the full plan when recording the mode fails partway', async () => {
+        failWrite = (content) => content.includes('**Execution Mode**');
+        assert.strictEqual(await approve(planWithoutStatus, true), true);
+        assert.ok(requests[0].query.startsWith(AUTOPILOT_QUERY_MARKER));
+        assert.strictEqual(requests[0].plan, planWithoutStatus);
+    });
 
     test('reports the setup error when restoring the plan also fails', async () => {
         failSetup = true;

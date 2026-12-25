@@ -283,8 +283,9 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         if (!planUri) {
             return undefined;
         }
+        let raw: string | undefined;
         try {
-            const raw = await readFileText(planUri);
+            raw = await readFileText(planUri);
             const updated = setProjectPlanExecutionMode(raw, mode);
             if (updated === raw) {
                 return undefined;
@@ -293,6 +294,14 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
             await vscode.workspace.fs.writeFile(planUri, Buffer.from(updated, 'utf-8'));
             return raw;
         } catch (error) {
+            // A failed write can leave the plan cut off.
+            if (raw !== undefined) {
+                try {
+                    await this.restorePlan(planUri, raw);
+                } catch (restoreError) {
+                    ext.outputChannel.appendLog(`[ScaffoldPlanView] plan restore failed: ${restoreError instanceof Error ? restoreError.message : String(restoreError)}`);
+                }
+            }
             // Best-effort for autopilot: the chat query marker still carries it into the
             // scaffold agent. A guided run must not start with a stale `auto` marker.
             if (mode === 'guided') {
@@ -302,13 +311,17 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         }
     }
 
+    private async restorePlan(planUri: vscode.Uri, content: string): Promise<void> {
+        await vscode.workspace.fs.writeFile(planUri, Buffer.from(content, 'utf-8'));
+        this.onSelfWrite?.(content);
+    }
+
     /** Restores the plan and chat permissions after an approval that did not launch the agent. */
     private async undoApproval(planUri: vscode.Uri | undefined, planBeforeApproval: string | undefined, autopilot: boolean): Promise<void> {
         // Permission cleanup must not depend on the plan rollback succeeding.
         try {
             if (planUri && planBeforeApproval !== undefined) {
-                await vscode.workspace.fs.writeFile(planUri, Buffer.from(planBeforeApproval, 'utf-8'));
-                this.onSelfWrite?.(planBeforeApproval);
+                await this.restorePlan(planUri, planBeforeApproval);
             }
         } finally {
             if (autopilot) {
