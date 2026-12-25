@@ -494,8 +494,8 @@ Project-folder selection still happens before autopilot starts; a non-empty work
 new subfolder or an empty folder so unattended generation cannot write over existing content.
 
 Approving the plan always records the mode you chose: `**Execution Mode**: auto` for Autopilot, or
-`**Execution Mode**: guided` otherwise. If setup or the chat launch fails, the extension undoes its
-status and execution mode changes and keeps any other edits saved to the plan in the meantime.
+`**Execution Mode**: guided` otherwise. If setup or the chat launch fails, the extension restores the plan
+as it was before the approval, which also discards any edit saved to it in the meantime.
 
 When you enable Autopilot from the plan preview, the extension temporarily changes global chat
 permissions and the workspace's Agent Host defaults. It restores those settings if setup fails or

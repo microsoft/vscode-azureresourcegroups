@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
-import { ProjectPlanStatus } from '../../views/utils/projectPlanStatus';
 
 /**
  * Matches the canonical `**Status**:` metadata row in a plan file. Anchored to a
@@ -23,69 +22,63 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 }
 
 /**
- * Matches the execution mode markers that agents read from a project plan: the
- * `**Execution Mode**:` row, or a plain `executionMode: auto` line such as front matter,
- * which may end in a YAML comment.
+ * Sets the execution mode that agents read from plan markdown: an `executionMode` front matter
+ * key and the first `**Execution Mode**` row outside a code fence. Adds the row when neither exists.
  */
-const EXECUTION_MODE_LINE_REGEX = /^([ \t]*(?:\*\*Execution[ \t]*Mode(?:\*\*[ \t]*[:=]|:\*\*)|Execution[ \t]*Mode[ \t]*[:=](?=[ \t]*["']?(?:auto|guided)["']?[ \t]*(?:[ \t]#.*)?$)))[^\r\n]*/gim;
-
-/** Sets every execution mode marker in plan markdown, or adds the metadata row when there is none. */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
-    if (content.search(EXECUTION_MODE_LINE_REGEX) >= 0) {
-        return content.replace(EXECUTION_MODE_LINE_REGEX, (_full, label: string) => `${label} ${mode}`);
+    const lines = content.split('\n');
+    const frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
+    let found = false;
+    for (let i = 1; i < frontMatterEnd; i++) {
+        lines[i] = lines[i].replace(/^(executionMode[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
+            found = true;
+            return `${key}${mode}`;
+        });
+    }
+
+    const bodyLines = getUnfencedLines(lines, frontMatterEnd + 1);
+    const findBodyLine = (pattern: RegExp): number | undefined => bodyLines.find(i => pattern.test(lines[i]));
+    const row = `**Execution Mode**: ${mode}`;
+    const existingAt = findBodyLine(/^\s*\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)/i);
+    if (existingAt !== undefined) {
+        lines[existingAt] = lines[existingAt].replace(/[^\r]+/, row);
+        return lines.join('\n');
+    }
+    if (found) {
+        return lines.join('\n');
     }
 
     // Insert the row next to the existing **Mode**/**Status** header lines;
     // otherwise after the first heading; otherwise at the top.
-    const lines = content.split('\n');
     const lineEnd = content.includes('\r\n') ? '\r' : '';
-    const row = `**Execution Mode**: ${mode}${lineEnd}`;
-    let insertAt = lines.findIndex(l => /^\*\*Mode\*\*\s*:/i.test(l.trim()));
-    if (insertAt < 0) {
-        insertAt = lines.findIndex(l => /^\*\*Status\*\*\s*:/i.test(l.trim()));
-    }
-    if (insertAt < 0) {
-        insertAt = lines.findIndex(l => l.trim().startsWith('# '));
-    }
-    if (insertAt < 0) {
-        lines.unshift(row, lineEnd);
+    const headerAt = findBodyLine(/^\s*\*\*Mode\*\*\s*:/i) ?? findBodyLine(/^\s*\*\*Status\*\*\s*:/i) ?? findBodyLine(/^\s*# /);
+    const insertAt = (headerAt ?? frontMatterEnd) + 1;
+    if (insertAt === lines.length) {
+        lines[insertAt - 1] += lineEnd;
+        lines.push(row);
     } else {
-        lines.splice(insertAt + 1, 0, row);
+        lines.splice(insertAt, 0, `${row}${lineEnd}`, ...(headerAt === undefined ? [lineEnd] : []));
     }
     return lines.join('\n');
 }
 
-/**
- * Undoes the status and execution mode changes that approving `before` made, keeping any
- * other edits saved to the plan since. Values changed again after the approval are left alone.
- */
-export function undoProjectPlanApproval(current: string, before: string, mode: 'auto' | 'guided'): string {
-    const approved = setProjectPlanExecutionMode(replaceProjectPlanStatus(before, ProjectPlanStatus.approved) ?? before, mode);
-    if (current === approved) {
-        return before;
+/** Returns the indexes of the lines from `start` on that are not part of a fenced code block. */
+function getUnfencedLines(lines: string[], start: number): number[] {
+    const unfenced: number[] = [];
+    let fence: string | undefined;
+    for (let i = start; i < lines.length; i++) {
+        const [, marker, rest] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(lines[i]) ?? [];
+        if (fence !== undefined) {
+            if (marker?.startsWith(fence) && !rest.trim()) {
+                fence = undefined;
+            }
+        } else if (marker && !(marker.startsWith('`') && rest.includes('`'))) {
+            fence = marker;
+        } else {
+            unfenced.push(i);
+        }
     }
-
-    let content = current;
-    const previousStatus = STATUS_LINE_REGEX.exec(before)?.[2];
-    if (previousStatus !== undefined && STATUS_LINE_REGEX.exec(current)?.[2].trim() === ProjectPlanStatus.approved) {
-        content = replaceProjectPlanStatus(current, previousStatus) ?? current;
-    }
-
-    const previousModeRows: string[] = before.match(EXECUTION_MODE_LINE_REGEX) ?? [];
-    let modeRowIndex = 0;
-    return content.split('\n').flatMap(line => {
-        if (line.search(EXECUTION_MODE_LINE_REGEX) < 0) {
-            return [line];
-        }
-        const previousRow = previousModeRows[modeRowIndex++];
-        if (line !== setProjectPlanExecutionMode(line, mode)) {
-            return [line];
-        }
-        if (previousModeRows.length === 0) {
-            return [];
-        }
-        return [previousRow === undefined ? line : line.replace(EXECUTION_MODE_LINE_REGEX, () => previousRow)];
-    }).join('\n');
+    return unfenced;
 }
 
 /**

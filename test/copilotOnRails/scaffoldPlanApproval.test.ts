@@ -25,7 +25,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
     let planUri: vscode.Uri;
     let failSetup: boolean;
     let failRestore: boolean;
-    let failedReads: number;
     let failWrite: ((content: string) => boolean) | undefined;
     let acceptRequest: boolean;
     let onRequest: ((controller: ScaffoldPlanViewController) => Promise<void>) | undefined;
@@ -80,7 +79,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
     setup(async () => {
         failSetup = false;
         failRestore = false;
-        failedReads = 0;
         failWrite = undefined;
         onRequest = undefined;
         logs = [];
@@ -99,13 +97,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
         });
         override(ext, 'outputChannel', { appendLog: (message: string) => logs.push(message) });
         override(vscode.workspace, 'fs', {
-            readFile: async (uri: vscode.Uri) => {
-                if (failedReads > 0) {
-                    failedReads--;
-                    throw new Error('Could not read the plan');
-                }
-                return await fs.readFile(uri);
-            },
+            readFile: (uri: vscode.Uri) => fs.readFile(uri),
             writeFile: async (uri: vscode.Uri, content: Uint8Array) => {
                 if (failWrite?.(Buffer.from(content).toString('utf-8'))) {
                     throw new Error('Could not write the plan');
@@ -171,31 +163,6 @@ suite('Copilot on Rails scaffold plan approval', () => {
             assert.strictEqual(selfWrites.at(-1), plan);
         });
     }
-
-    for (const [name, plan, reads] of [
-        ['only the status write', planWithStatus, 1],
-        ['only the mode write', planWithoutStatus, 1],
-        ['only the mode write, after the status write failed,', planWithStatus, 2],
-    ] as const) {
-        test(`restores the plan when ${name} could read it`, async () => {
-            failedReads = reads;
-            acceptRequest = false;
-            assert.strictEqual(await approve(plan, true), false);
-            assert.strictEqual(failedReads, 0);
-            assert.match(requests[0].plan, /^\*\*Execution Mode\*\*: auto$/m);
-            assert.strictEqual(await readPlan(), plan);
-        });
-    }
-
-    test('a failed launch keeps edits saved while the chat was starting', async () => {
-        acceptRequest = false;
-        onRequest = async () => fs.writeFile(planUri, Buffer.from(`${await readPlan()}\nAdded while starting.\n`, 'utf-8'));
-        assert.strictEqual(await approve(planWithStatus, true), false);
-        const expected = `${planWithStatus}\nAdded while starting.\n`;
-        assert.strictEqual(await readPlan(), expected);
-        // The view has not shown this edit yet, so its reload must not be suppressed.
-        assert.ok(!selfWrites.includes(expected));
-    });
 
     test('a failed launch restores the approved plan after the view switches to another one', async () => {
         const otherUri = vscode.Uri.joinPath(folder, 'other', '.azure', 'project-plan.md');
