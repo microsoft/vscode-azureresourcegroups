@@ -19,14 +19,21 @@ const planWithoutStatus = planWithStatus.replace('**Status**: Planning\n', '');
 const stalePlan = planWithStatus.replace('**Mode**: NEW\n', '**Mode**: NEW\n**Execution Mode**: auto\n');
 
 suite('Copilot on Rails scaffold plan approval', () => {
+    const fs = vscode.workspace.fs;
     const restores: (() => void)[] = [];
     let folder: vscode.Uri;
     let planUri: vscode.Uri;
     let failSetup: boolean;
+    let failRestore: boolean;
+    let failedReads: number;
+    let failWrite: ((content: string) => boolean) | undefined;
     let acceptRequest: boolean;
+    let onRequest: ((controller: ScaffoldPlanViewController) => Promise<void>) | undefined;
+    let controller: ScaffoldPlanViewController;
     /** Each chat request with the plan content on disk when it was submitted. */
     let requests: { query: string; plan: string }[];
     let selfWrites: string[];
+    let logs: string[];
 
     /** Overrides a property until teardown, including getters such as `workspaceFolders`. */
     function override<T extends object, K extends keyof T>(target: T, key: K, value: unknown): void {
@@ -57,12 +64,12 @@ suite('Copilot on Rails scaffold plan approval', () => {
     }
 
     async function readPlan(): Promise<string> {
-        return Buffer.from(await vscode.workspace.fs.readFile(planUri)).toString('utf-8');
+        return Buffer.from(await fs.readFile(planUri)).toString('utf-8');
     }
 
     async function approve(plan: string, autopilot: boolean): Promise<boolean> {
-        await vscode.workspace.fs.writeFile(planUri, Buffer.from(plan, 'utf-8'));
-        const controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(plan), planUri, (content) => selfWrites.push(content));
+        await fs.writeFile(planUri, Buffer.from(plan, 'utf-8'));
+        controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(plan), planUri, (content) => selfWrites.push(content));
         try {
             return await controller['trySubmitPlanApproval'](await createTestActionContext(), autopilot);
         } finally {
@@ -72,18 +79,39 @@ suite('Copilot on Rails scaffold plan approval', () => {
 
     setup(async () => {
         failSetup = false;
+        failRestore = false;
+        failedReads = 0;
+        failWrite = undefined;
+        onRequest = undefined;
+        logs = [];
         acceptRequest = true;
         requests = [];
         selfWrites = [];
         folder = vscode.Uri.joinPath(vscode.Uri.file(os.tmpdir()), `scaffold-plan-approval-${randomUUID()}`);
         planUri = vscode.Uri.joinPath(folder, '.azure', 'project-plan.md');
-        await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder, '.azure'));
+        await fs.createDirectory(vscode.Uri.joinPath(folder, '.azure'));
 
         override(ext, 'context', {
             extensionPath: folder.fsPath,
             globalState: { ...memento(), setKeysForSync: () => undefined },
             workspaceState: memento(),
             subscriptions: [],
+        });
+        override(ext, 'outputChannel', { appendLog: (message: string) => logs.push(message) });
+        override(vscode.workspace, 'fs', {
+            readFile: async (uri: vscode.Uri) => {
+                if (failedReads > 0) {
+                    failedReads--;
+                    throw new Error('Could not read the plan');
+                }
+                return await fs.readFile(uri);
+            },
+            writeFile: async (uri: vscode.Uri, content: Uint8Array) => {
+                if (failWrite?.(Buffer.from(content).toString('utf-8'))) {
+                    throw new Error('Could not write the plan');
+                }
+                await fs.writeFile(uri, content);
+            },
         });
         // Without a folder, approval skips the agent file download and the request limit prompt.
         override(vscode.workspace, 'workspaceFolders', undefined);
@@ -92,7 +120,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
             get: () => undefined,
             inspect: (key: string) => ({ key }),
             update: async (key: string, value: unknown) => {
-                if (failSetup && key === 'autoApprove' && value === true) {
+                if (key === 'autoApprove' && (value === true ? failSetup : failRestore)) {
                     throw new Error('Could not update autoApprove');
                 }
             },
@@ -109,18 +137,20 @@ suite('Copilot on Rails scaffold plan approval', () => {
                 return undefined;
             }
             requests.push({ query: options.query, plan: await readPlan() });
+            await onRequest?.(controller);
             return acceptRequest ? undefined : false;
         });
     });
 
     teardown(async () => {
+        failRestore = false;
         try {
             await disableAutopilot();
         } finally {
             while (restores.length > 0) {
                 restores.pop()?.();
             }
-            await vscode.workspace.fs.delete(folder, { recursive: true });
+            await fs.delete(folder, { recursive: true });
         }
     });
 
@@ -141,6 +171,57 @@ suite('Copilot on Rails scaffold plan approval', () => {
             assert.strictEqual(selfWrites.at(-1), plan);
         });
     }
+
+    for (const [name, plan, reads] of [
+        ['only the status write', planWithStatus, 1],
+        ['only the mode write', planWithoutStatus, 1],
+        ['only the mode write, after the status write failed,', planWithStatus, 2],
+    ] as const) {
+        test(`restores the plan when ${name} could read it`, async () => {
+            failedReads = reads;
+            acceptRequest = false;
+            assert.strictEqual(await approve(plan, true), false);
+            assert.strictEqual(failedReads, 0);
+            assert.match(requests[0].plan, /^\*\*Execution Mode\*\*: auto$/m);
+            assert.strictEqual(await readPlan(), plan);
+        });
+    }
+
+    test('a failed launch keeps edits saved while the chat was starting', async () => {
+        acceptRequest = false;
+        onRequest = async () => fs.writeFile(planUri, Buffer.from(`${await readPlan()}\nAdded while starting.\n`, 'utf-8'));
+        assert.strictEqual(await approve(planWithStatus, true), false);
+        const expected = `${planWithStatus}\nAdded while starting.\n`;
+        assert.strictEqual(await readPlan(), expected);
+        // The view has not shown this edit yet, so its reload must not be suppressed.
+        assert.ok(!selfWrites.includes(expected));
+    });
+
+    test('a failed launch restores the approved plan after the view switches to another one', async () => {
+        const otherUri = vscode.Uri.joinPath(folder, 'other', '.azure', 'project-plan.md');
+        const otherPlan = planWithStatus.replace('A project.', 'Another project.');
+        await fs.writeFile(otherUri, Buffer.from(otherPlan, 'utf-8'));
+        acceptRequest = false;
+        onRequest = async (view) => view.updatePlanData(parseScaffoldPlanMarkdown(otherPlan), otherUri);
+        assert.strictEqual(await approve(planWithStatus, true), false);
+        assert.strictEqual(await readPlan(), planWithStatus);
+        assert.strictEqual(Buffer.from(await fs.readFile(otherUri)).toString('utf-8'), otherPlan);
+    });
+
+    test('reports the setup error when restoring the plan also fails', async () => {
+        failSetup = true;
+        failWrite = (content) => content === planWithStatus;
+        await assert.rejects(approve(planWithStatus, true), /Could not update autoApprove/);
+        assert.ok(logs.some(message => message.includes('approval cleanup failed: Could not write the plan')), logs.join('\n'));
+    });
+
+    test('reports the setup error when restoring permissions also fails', async () => {
+        failSetup = true;
+        failRestore = true;
+        await assert.rejects(approve(planWithStatus, true), /Could not update autoApprove/);
+        assert.ok(logs.some(message => message.includes('approval cleanup failed: Could not fully restore chat permissions')), logs.join('\n'));
+        assert.strictEqual(await readPlan(), planWithStatus);
+    });
 
     test('guided approval replaces a leftover auto marker before the agent starts', async () => {
         assert.strictEqual(await approve(stalePlan, false), true);

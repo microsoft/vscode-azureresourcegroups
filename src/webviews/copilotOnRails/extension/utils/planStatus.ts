@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import * as vscode from 'vscode';
+import { ProjectPlanStatus } from '../../views/utils/projectPlanStatus';
 
 /**
  * Matches the canonical `**Status**:` metadata row in a plan file. Anchored to a
@@ -23,9 +24,10 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 
 /**
  * Matches the execution mode markers that agents read from a project plan: the
- * `**Execution Mode**:` row, or a plain `executionMode: auto` line such as front matter.
+ * `**Execution Mode**:` row, or a plain `executionMode: auto` line such as front matter,
+ * which may end in a YAML comment.
  */
-const EXECUTION_MODE_LINE_REGEX = /^([ \t]*(?:\*\*Execution[ \t]*Mode(?:\*\*[ \t]*[:=]|:\*\*)|Execution[ \t]*Mode[ \t]*[:=](?=[ \t]*["']?(?:auto|guided)["']?[ \t]*$)))[^\r\n]*/gim;
+const EXECUTION_MODE_LINE_REGEX = /^([ \t]*(?:\*\*Execution[ \t]*Mode(?:\*\*[ \t]*[:=]|:\*\*)|Execution[ \t]*Mode[ \t]*[:=](?=[ \t]*["']?(?:auto|guided)["']?[ \t]*(?:[ \t]#.*)?$)))[^\r\n]*/gim;
 
 /** Sets every execution mode marker in plan markdown, or adds the metadata row when there is none. */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
@@ -51,6 +53,39 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
         lines.splice(insertAt + 1, 0, row);
     }
     return lines.join('\n');
+}
+
+/**
+ * Undoes the status and execution mode changes that approving `before` made, keeping any
+ * other edits saved to the plan since. Values changed again after the approval are left alone.
+ */
+export function undoProjectPlanApproval(current: string, before: string, mode: 'auto' | 'guided'): string {
+    const approved = setProjectPlanExecutionMode(replaceProjectPlanStatus(before, ProjectPlanStatus.approved) ?? before, mode);
+    if (current === approved) {
+        return before;
+    }
+
+    let content = current;
+    const previousStatus = STATUS_LINE_REGEX.exec(before)?.[2];
+    if (previousStatus !== undefined && STATUS_LINE_REGEX.exec(current)?.[2].trim() === ProjectPlanStatus.approved) {
+        content = replaceProjectPlanStatus(current, previousStatus) ?? current;
+    }
+
+    const previousModeRows: string[] = before.match(EXECUTION_MODE_LINE_REGEX) ?? [];
+    let modeRowIndex = 0;
+    return content.split('\n').flatMap(line => {
+        if (line.search(EXECUTION_MODE_LINE_REGEX) < 0) {
+            return [line];
+        }
+        const previousRow = previousModeRows[modeRowIndex++];
+        if (line !== setProjectPlanExecutionMode(line, mode)) {
+            return [line];
+        }
+        if (previousModeRows.length === 0) {
+            return [];
+        }
+        return [previousRow === undefined ? line : line.replace(EXECUTION_MODE_LINE_REGEX, () => previousRow)];
+    }).join('\n');
 }
 
 /**

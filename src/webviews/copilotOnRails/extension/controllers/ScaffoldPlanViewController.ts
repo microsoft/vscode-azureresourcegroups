@@ -19,11 +19,18 @@ import { AUTOPILOT_QUERY_MARKER, disableAutopilot, enableAutopilot, getEffective
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
 import { openLoadingView } from "../openLoadingView";
 import { suppressTrackedViewCloseOnce } from "../projectSession";
-import { replaceProjectPlanStatus, setProjectPlanExecutionMode, writeProjectPlanStatusAtUri } from "../utils/planStatus";
+import { replaceProjectPlanStatus, setProjectPlanExecutionMode, undoProjectPlanApproval, writeProjectPlanStatusAtUri } from "../utils/planStatus";
 import { PREVIEW_FOLDER_RELATIVE_PATH, readPreviewPages, type PreviewPagesResult } from "../utils/previewPagesReader";
 import { getScaffoldPlanTelemetry, SCAFFOLD_PLAN_TELEMETRY_PREFIX } from "../utils/scaffoldPlanTelemetryUtils";
 import { openSourceFileOrWarn, readFileText } from "../utils/singletonViewHost";
 import { CopilotOnRailsWebviewController } from "./CopilotOnRailsWebviewController";
+
+/** The plan file an approval attempt writes to, and its content before the attempt's first write. */
+interface PlanApproval {
+    readonly uri: vscode.Uri | undefined;
+    readonly mode: 'auto' | 'guided';
+    planBefore?: string;
+}
 
 /** Prompt to raise max requests for guided runs below this threshold. */
 const MIN_RECOMMENDED_MAX_REQUESTS = 1000;
@@ -147,6 +154,8 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
 
     private async trySubmitPlanApproval(context: CopilotOnRailsContext, autopilot: boolean): Promise<boolean> {
         const approvalOutcomeKey = 'approvalOutcome';
+        // Pin the plan being approved: the view can switch to another one while this attempt is awaiting.
+        const planUri = this.sourceFileUri;
         let confirmedAutopilot = false;
         if (autopilot) {
             confirmedAutopilot = await this.confirmAutopilot();
@@ -161,11 +170,15 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
 
         await ensureAgentInstructions(context, 'azure-project-scaffold');
 
-        // Snapshot the plan before any approval write, so a failure can undo all of them.
-        const planBeforeApproval = await this.tryReadPlan();
-        const planBeforeStatusWrite = this.sourceFileUri
-            ? await writeProjectPlanStatusAtUri(this.sourceFileUri, ProjectPlanStatus.approved)
+        const approval: PlanApproval = {
+            uri: planUri,
+            mode: confirmedAutopilot ? 'auto' : 'guided',
+            planBefore: await this.tryReadPlan(planUri),
+        };
+        const planBeforeStatusWrite = planUri
+            ? await writeProjectPlanStatusAtUri(planUri, ProjectPlanStatus.approved)
             : undefined;
+        approval.planBefore ??= planBeforeStatusWrite;
         setCorProp(context, 'statusWriteSucceeded', planBeforeStatusWrite !== undefined);
         if (planBeforeStatusWrite !== undefined) {
             const approvedPlan = replaceProjectPlanStatus(planBeforeStatusWrite, ProjectPlanStatus.approved);
@@ -174,9 +187,9 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
             }
         }
 
-        let launched = false;
+        let launched: boolean;
         try {
-            await this.recordExecutionMode(confirmedAutopilot ? 'auto' : 'guided');
+            await this.recordExecutionMode(approval);
 
             if (confirmedAutopilot) {
                 await enableAutopilot(ext.context);
@@ -186,22 +199,17 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
 
             const baseQuery = vscode.l10n.t('I approve the plan.');
             launched = await launchAgentChat(context, azureProjectScaffoldAgent, confirmedAutopilot ? `${AUTOPILOT_QUERY_MARKER} ${baseQuery}` : baseQuery);
-        } finally {
-            if (!launched) {
-                // Permission cleanup must not depend on the plan rollback succeeding.
-                try {
-                    if (planBeforeApproval !== undefined && this.sourceFileUri) {
-                        await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(planBeforeApproval, 'utf-8'));
-                        this.onSelfWrite?.(planBeforeApproval);
-                    }
-                } finally {
-                    if (confirmedAutopilot) {
-                        await disableAutopilot();
-                    }
-                }
+        } catch (error) {
+            try {
+                await this.undoApproval(approval);
+            } catch (cleanupError) {
+                // Report the error that stopped the approval, not the cleanup failure that followed it.
+                ext.outputChannel.appendLog(`[ScaffoldPlanView] approval cleanup failed: ${cleanupError instanceof Error ? cleanupError.message : String(cleanupError)}`);
             }
+            throw error;
         }
         if (!launched) {
+            await this.undoApproval(approval);
             setCorProp(context, approvalOutcomeKey, 'launchFailed');
             return false;
         }
@@ -266,32 +274,54 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         });
     }
 
-    private async tryReadPlan(): Promise<string | undefined> {
+    private async tryReadPlan(planUri: vscode.Uri | undefined): Promise<string | undefined> {
         try {
-            return this.sourceFileUri ? await readFileText(this.sourceFileUri) : undefined;
+            return planUri ? await readFileText(planUri) : undefined;
         } catch {
             return undefined;
         }
     }
 
     /** Records the approved execution mode in the plan file for downstream agents to reference. */
-    private async recordExecutionMode(mode: 'auto' | 'guided'): Promise<void> {
-        if (!this.sourceFileUri) {
+    private async recordExecutionMode(approval: PlanApproval): Promise<void> {
+        if (!approval.uri) {
             return;
         }
         try {
-            const raw = await readFileText(this.sourceFileUri);
-            const updated = setProjectPlanExecutionMode(raw, mode);
+            const raw = await readFileText(approval.uri);
+            approval.planBefore ??= raw;
+            const updated = setProjectPlanExecutionMode(raw, approval.mode);
             if (updated === raw) {
                 return;
             }
             this.onSelfWrite?.(updated);
-            await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(updated, 'utf-8'));
+            await vscode.workspace.fs.writeFile(approval.uri, Buffer.from(updated, 'utf-8'));
         } catch (error) {
             // Best-effort for autopilot: the chat query marker still carries it into the
             // scaffold agent. A guided run must not start with a stale `auto` marker.
-            if (mode === 'guided') {
+            if (approval.mode === 'guided') {
                 throw error;
+            }
+        }
+    }
+
+    /** Restores the plan and chat permissions after an approval that did not launch the agent. */
+    private async undoApproval({ uri, mode, planBefore }: PlanApproval): Promise<void> {
+        // Permission cleanup must not depend on the plan rollback succeeding.
+        try {
+            if (uri && planBefore !== undefined) {
+                const current = await this.tryReadPlan(uri);
+                const restored = current === undefined ? planBefore : undoProjectPlanApproval(current, planBefore, mode);
+                if (restored !== current) {
+                    if (restored === planBefore) {
+                        this.onSelfWrite?.(restored);
+                    }
+                    await vscode.workspace.fs.writeFile(uri, Buffer.from(restored, 'utf-8'));
+                }
+            }
+        } finally {
+            if (mode === 'auto') {
+                await disableAutopilot();
             }
         }
     }
