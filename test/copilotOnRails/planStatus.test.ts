@@ -48,6 +48,7 @@ suite('planStatus', () => {
             '  - **Execution Mode:** Auto',
             '+ **Execution Mode**: auto',
             '> **Execution Mode**: `Auto` (set by an earlier run)',
+            '> **Execution Mode**: **auto**',
         ];
         const expected = [...plan];
         expected[1] = '**Execution Mode**: guided';
@@ -57,6 +58,7 @@ suite('planStatus', () => {
         expected[8] = '  - **Execution Mode:** guided';
         expected[9] = '+ **Execution Mode**: guided';
         expected[10] = '> **Execution Mode**: `guided` (set by an earlier run)';
+        expected[11] = '> **Execution Mode**: **guided**';
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\n'), 'guided'), expected.join('\n'));
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
@@ -65,7 +67,8 @@ suite('planStatus', () => {
         for (const prose of [
             '- **Execution Mode**: Run imports in a separate worker.',
             '- **Execution Mode**: Auto-scale the import worker.',
-            '***Execution Mode**: text*',
+            '- **Execution Mode**: Auto\u2011scale the import worker.',
+            '***Execution Mode**: auto*',
         ]) {
             assert.strictEqual(
                 setProjectPlanExecutionMode(`# Plan\n${prose}\n`, 'guided'),

@@ -43,7 +43,7 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
             return `${indent}${row}`;
         });
         // A quoted or list item row may be prose, so replace only an `auto` or `guided` value.
-        lines[i] = lines[i].replace(/^(\s*(?:(?:>|[*+-]\s)\s*)+\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`]?)(?:auto|guided)(?![\w-])/i, (_full, prefix: string) => {
+        lines[i] = lines[i].replace(/^(\s*(?:(?:>|[*+-]\s)\s*)+\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)\s*["'`*_]*)(?:auto|guided)(?!_*[a-z\d\u2010-\u2015-])/i, (_full, prefix: string) => {
             found = true;
             return `${prefix}${mode}`;
         });
