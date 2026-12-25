@@ -493,6 +493,10 @@ includes an `**Execution Mode**: auto` metadata row. In autopilot, agents hand o
 Project-folder selection still happens before autopilot starts; a non-empty workspace requires choosing a
 new subfolder or an empty folder so unattended generation cannot write over existing content.
 
+Approving the plan always records the mode you chose: `**Execution Mode**: auto` for Autopilot, or
+`**Execution Mode**: guided` otherwise. If setup or the chat launch fails, the extension restores the plan
+to its content from before the approval.
+
 When you enable Autopilot from the plan preview, the extension temporarily changes global chat
 permissions and the workspace's Agent Host defaults. It restores those settings if setup fails or
 when the run ends. To stop the current run, click **Autopilot ON** in the status bar. The extension
@@ -591,7 +595,7 @@ Everything the flow produces lives in the workspace, so it's inspectable and rev
 | --- | --- | --- |
 | `.azure/.pending-create` | extension | Short-lived project-folder handoff marker. It activates the extension after the target folder opens, is consumed immediately, and expires after ten minutes. |
 | `.azure/requirements.json` | plan agent | Structured requirements answers (statuses: inferred / needs_input / confirmed). |
-| `.azure/project-plan.md` | plan agent | The plan. `**Status**:` moves `Planning` → `Approved`; may include `**Execution Mode**: auto`. |
+| `.azure/project-plan.md` | plan agent | The plan. `**Status**:` moves `Planning` → `Approved`; approval also records `**Execution Mode**: auto` or `guided`. |
 | `.azure/.preview-temp/{theme.css, manifest.json, *.html}` | plan agent | Per‑screen UI preview pages rendered in the Plan view. |
 | `.azure/integration-plan.md` | scaffold agent | Brief the integrate agent consumes. |
 | `.azure/vscode-debug-plan.md` | debug‑plan agent | The local debug configuration plan. |

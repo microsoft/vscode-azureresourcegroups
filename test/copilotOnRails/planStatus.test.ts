@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { suite, test } from 'mocha';
-import { replaceProjectPlanStatus } from '../../src/webviews/copilotOnRails/extension/utils/planStatus';
+import { replaceProjectPlanStatus, setProjectPlanExecutionMode } from '../../src/webviews/copilotOnRails/extension/utils/planStatus';
 
 suite('planStatus', () => {
     test('replaces only the canonical status metadata row', () => {
@@ -33,5 +33,31 @@ suite('planStatus', () => {
 
     test('rejects a plan without the canonical status row', () => {
         assert.strictEqual(replaceProjectPlanStatus('# Project Plan\nStatus: Planning', 'Approved'), undefined);
+    });
+
+    test('replaces every execution mode marker that agents read', () => {
+        assert.strictEqual(
+            setProjectPlanExecutionMode('---\nexecutionMode: auto\n---\n# Project Plan\n**Execution Mode**: auto\n**Execution Mode:** Auto\n', 'guided'),
+            '---\nexecutionMode: guided\n---\n# Project Plan\n**Execution Mode**: guided\n**Execution Mode:** guided\n',
+        );
+    });
+
+    test('adds a missing execution mode row next to the plan metadata', () => {
+        for (const [plan, expected] of [
+            ['# Plan\n**Status**: Planning\n**Mode**: NEW\nText', '# Plan\n**Status**: Planning\n**Mode**: NEW\n**Execution Mode**: guided\nText'],
+            ['# Plan\r\n**Status**: Planning\r\nText', '# Plan\r\n**Status**: Planning\r\n**Execution Mode**: guided\r\nText'],
+            ['# Plan\nText', '# Plan\n**Execution Mode**: guided\nText'],
+            ['Text', '**Execution Mode**: guided\n\nText'],
+        ]) {
+            assert.strictEqual(setProjectPlanExecutionMode(plan, 'guided'), expected);
+        }
+    });
+
+    test('leaves unrelated execution mode text unchanged', () => {
+        const plan = '**Execution Mode**: auto\nExecution mode: automatic scaling\n  executionMode: parallel\n';
+        assert.strictEqual(
+            setProjectPlanExecutionMode(plan, 'guided'),
+            plan.replace('**Execution Mode**: auto', '**Execution Mode**: guided'),
+        );
     });
 });

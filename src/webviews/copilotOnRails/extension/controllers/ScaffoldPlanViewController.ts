@@ -19,10 +19,10 @@ import { AUTOPILOT_QUERY_MARKER, disableAutopilot, enableAutopilot, getEffective
 import { getCopilotOnRailsBundleLocation } from "../copilotOnRailsBundleLocation";
 import { openLoadingView } from "../openLoadingView";
 import { suppressTrackedViewCloseOnce } from "../projectSession";
-import { replaceProjectPlanStatus, writeProjectPlanStatusAtUri } from "../utils/planStatus";
+import { replaceProjectPlanStatus, setProjectPlanExecutionMode, writeProjectPlanStatusAtUri } from "../utils/planStatus";
 import { PREVIEW_FOLDER_RELATIVE_PATH, readPreviewPages, type PreviewPagesResult } from "../utils/previewPagesReader";
 import { getScaffoldPlanTelemetry, SCAFFOLD_PLAN_TELEMETRY_PREFIX } from "../utils/scaffoldPlanTelemetryUtils";
-import { openSourceFileOrWarn } from "../utils/singletonViewHost";
+import { openSourceFileOrWarn, readFileText } from "../utils/singletonViewHost";
 import { CopilotOnRailsWebviewController } from "./CopilotOnRailsWebviewController";
 
 /** Prompt to raise max requests for guided runs below this threshold. */
@@ -161,23 +161,23 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
 
         await ensureAgentInstructions(context, 'azure-project-scaffold');
 
-        const planBeforeApproval = this.sourceFileUri
+        // Snapshot the plan before any approval write, so a failure can undo all of them.
+        const planBeforeApproval = await this.tryReadPlan();
+        const planBeforeStatusWrite = this.sourceFileUri
             ? await writeProjectPlanStatusAtUri(this.sourceFileUri, ProjectPlanStatus.approved)
             : undefined;
-        setCorProp(context, 'statusWriteSucceeded', planBeforeApproval !== undefined);
-        if (planBeforeApproval !== undefined) {
-            const approvedPlan = replaceProjectPlanStatus(planBeforeApproval, ProjectPlanStatus.approved);
+        setCorProp(context, 'statusWriteSucceeded', planBeforeStatusWrite !== undefined);
+        if (planBeforeStatusWrite !== undefined) {
+            const approvedPlan = replaceProjectPlanStatus(planBeforeStatusWrite, ProjectPlanStatus.approved);
             if (approvedPlan !== undefined) {
                 this.onSelfWrite?.(approvedPlan);
             }
         }
 
-        if (confirmedAutopilot) {
-            await this.recordAutopilotMode();
-        }
-
         let launched = false;
         try {
+            await this.recordExecutionMode(confirmedAutopilot ? 'auto' : 'guided');
+
             if (confirmedAutopilot) {
                 await enableAutopilot(ext.context);
             } else {
@@ -266,50 +266,33 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
         });
     }
 
-    /**
-     * Records autopilot mode in the plan file for downstream agents to reference.
-     * Returns the previous content when the file changed so a failed launch can
-     * restore it. No-ops if the source file is unknown or autopilot is already recorded.
-     */
-    private async recordAutopilotMode(): Promise<string | undefined> {
+    private async tryReadPlan(): Promise<string | undefined> {
+        try {
+            return this.sourceFileUri ? await readFileText(this.sourceFileUri) : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** Records the approved execution mode in the plan file for downstream agents to reference. */
+    private async recordExecutionMode(mode: 'auto' | 'guided'): Promise<void> {
         if (!this.sourceFileUri) {
             return;
         }
         try {
-            const raw = Buffer.from(await vscode.workspace.fs.readFile(this.sourceFileUri)).toString('utf-8');
-            if (/execution\s*mode\s*[:=]\s*auto/i.test(raw)) {
+            const raw = await readFileText(this.sourceFileUri);
+            const updated = setProjectPlanExecutionMode(raw, mode);
+            if (updated === raw) {
                 return;
             }
-            const lines = raw.split('\n');
-            const row = '**Execution Mode**: auto';
-            // If an row already exists (e.g. with a `guided` value),
-            // update it in place rather than inserting a duplicate/conflicting row.
-            const existingAt = lines.findIndex(l => /^\*\*Execution\s*Mode\*\*\s*[:=]/i.test(l.trim()));
-            if (existingAt >= 0) {
-                lines[existingAt] = row;
-                await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(lines.join('\n'), 'utf-8'));
-                return raw;
+            this.onSelfWrite?.(updated);
+            await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(updated, 'utf-8'));
+        } catch (error) {
+            // Best-effort for autopilot: the chat query marker still carries it into the
+            // scaffold agent. A guided run must not start with a stale `auto` marker.
+            if (mode === 'guided') {
+                throw error;
             }
-            // Insert the metadata row next to the existing **Mode**/**Status**
-            // header lines; otherwise after the first heading; otherwise at the top.
-            let insertAt = lines.findIndex(l => /^\*\*Mode\*\*\s*:/i.test(l.trim()));
-            if (insertAt < 0) {
-                insertAt = lines.findIndex(l => /^\*\*Status\*\*\s*:/i.test(l.trim()));
-            }
-            if (insertAt < 0) {
-                insertAt = lines.findIndex(l => l.trim().startsWith('# '));
-            }
-            if (insertAt < 0) {
-                lines.unshift(row, '');
-            } else {
-                lines.splice(insertAt + 1, 0, row);
-            }
-            await vscode.workspace.fs.writeFile(this.sourceFileUri, Buffer.from(lines.join('\n'), 'utf-8'));
-            return raw;
-        } catch {
-            // Best-effort: if we can't persist the marker, the chat query marker
-            // still carries autopilot into the scaffold agent.
-            return undefined;
         }
     }
 

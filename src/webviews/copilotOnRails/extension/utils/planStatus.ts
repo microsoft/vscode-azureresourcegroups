@@ -22,6 +22,38 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 }
 
 /**
+ * Matches the execution mode markers that agents read from a project plan: the
+ * `**Execution Mode**:` row, or a plain `executionMode: auto` line such as front matter.
+ */
+const EXECUTION_MODE_LINE_REGEX = /^([ \t]*(?:\*\*Execution[ \t]*Mode(?:\*\*[ \t]*[:=]|:\*\*)|Execution[ \t]*Mode[ \t]*[:=](?=[ \t]*["']?(?:auto|guided)["']?[ \t]*$)))[^\r\n]*/gim;
+
+/** Sets every execution mode marker in plan markdown, or adds the metadata row when there is none. */
+export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
+    if (content.search(EXECUTION_MODE_LINE_REGEX) >= 0) {
+        return content.replace(EXECUTION_MODE_LINE_REGEX, (_full, label: string) => `${label} ${mode}`);
+    }
+
+    // Insert the row next to the existing **Mode**/**Status** header lines;
+    // otherwise after the first heading; otherwise at the top.
+    const lines = content.split('\n');
+    const lineEnd = content.includes('\r\n') ? '\r' : '';
+    const row = `**Execution Mode**: ${mode}${lineEnd}`;
+    let insertAt = lines.findIndex(l => /^\*\*Mode\*\*\s*:/i.test(l.trim()));
+    if (insertAt < 0) {
+        insertAt = lines.findIndex(l => /^\*\*Status\*\*\s*:/i.test(l.trim()));
+    }
+    if (insertAt < 0) {
+        insertAt = lines.findIndex(l => l.trim().startsWith('# '));
+    }
+    if (insertAt < 0) {
+        lines.unshift(row, lineEnd);
+    } else {
+        lines.splice(insertAt + 1, 0, row);
+    }
+    return lines.join('\n');
+}
+
+/**
  * Overwrites the status metadata row in one specific plan file. Returns the
  * original content when the status changed so callers can roll the write back.
  */
