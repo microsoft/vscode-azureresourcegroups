@@ -23,26 +23,26 @@ export function replaceProjectPlanStatus(content: string, newStatus: string): st
 
 /**
  * Sets the execution mode that agents read from plan markdown: an `executionMode` front matter
- * key and the first `**Execution Mode**` row outside a code fence. Adds the row when neither exists.
+ * key and every `**Execution Mode**` row outside a code fence. Adds the row when neither exists.
  */
 export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'guided'): string {
     const lines = content.split('\n');
     const frontMatterEnd = /^\uFEFF?---\s*$/.test(lines[0]) ? lines.findIndex((line, i) => i > 0 && /^---\s*$/.test(line)) : -1;
     let found = false;
     for (let i = 1; i < frontMatterEnd; i++) {
-        lines[i] = lines[i].replace(/^(executionMode[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
+        lines[i] = lines[i].replace(/^((?:executionMode|"executionMode"|'executionMode')[ \t]*:[ \t]*)[^\s#]+/i, (_full, key: string) => {
             found = true;
             return `${key}${mode}`;
         });
     }
 
     const bodyLines = getUnfencedLines(lines, frontMatterEnd + 1);
-    const findBodyLine = (pattern: RegExp): number | undefined => bodyLines.find(i => pattern.test(lines[i]));
     const row = `**Execution Mode**: ${mode}`;
-    const existingAt = findBodyLine(/^\s*\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)/i);
-    if (existingAt !== undefined) {
-        lines[existingAt] = lines[existingAt].replace(/[^\r]+/, row);
-        return lines.join('\n');
+    for (const i of bodyLines) {
+        lines[i] = lines[i].replace(/^(\s*)\*\*Execution\s*Mode(?:\*\*\s*[:=]|:\*\*)[^\r]*/i, (_full, indent: string) => {
+            found = true;
+            return `${indent}${row}`;
+        });
     }
     if (found) {
         return lines.join('\n');
@@ -50,6 +50,7 @@ export function setProjectPlanExecutionMode(content: string, mode: 'auto' | 'gui
 
     // Insert the row next to the existing **Mode**/**Status** header lines;
     // otherwise after the first heading; otherwise at the top.
+    const findBodyLine = (pattern: RegExp): number | undefined => bodyLines.find(i => pattern.test(lines[i]));
     const lineEnd = content.includes('\r\n') ? '\r' : '';
     const headerAt = findBodyLine(/^\s*\*\*Mode\*\*\s*:/i) ?? findBodyLine(/^\s*\*\*Status\*\*\s*:/i) ?? findBodyLine(/^\s*# /);
     const insertAt = (headerAt ?? frontMatterEnd) + 1;
@@ -67,7 +68,7 @@ function getUnfencedLines(lines: string[], start: number): number[] {
     const unfenced: number[] = [];
     let fence: string | undefined;
     for (let i = start; i < lines.length; i++) {
-        const [, marker, rest] = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(lines[i]) ?? [];
+        const [, marker, rest] = /^\s*(`{3,}|~{3,})(.*)/.exec(lines[i]) ?? [];
         if (fence !== undefined) {
             if (marker?.startsWith(fence) && !rest.trim()) {
                 fence = undefined;

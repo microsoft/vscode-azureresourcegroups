@@ -33,6 +33,7 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
     private planData: ScaffoldPlanData;
     private previewFolderUri: vscode.Uri | undefined;
     private previewWatcher: vscode.Disposable | undefined;
+    private _isApprovingPlan = false;
     private _isRefreshingPrereqs = false;
     private _refreshPrereqsTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -113,24 +114,33 @@ export class ScaffoldPlanViewController extends CopilotOnRailsWebviewController<
     }
 
     private async approvePlan(autopilot: boolean): Promise<void> {
-        return await callWithTelemetryAndErrorHandling(corId('submitScaffoldPlanApproval'), async (actionContext: IActionContext) => {
-            return await callWithDiagnosticsAndTelemetryHandling(actionContext, { type: 'webviewAction', name: 'submitScaffoldPlanApproval' }, async (context: CopilotOnRailsContext) => {
-                if (!(await this.trySubmitPlanApproval(context, autopilot))) {
-                    return;
-                }
+        // Ignore a repeated click: its rollback could overwrite the plan the first attempt is launching.
+        if (this._isApprovingPlan) {
+            return;
+        }
+        this._isApprovingPlan = true;
+        try {
+            return await callWithTelemetryAndErrorHandling(corId('submitScaffoldPlanApproval'), async (actionContext: IActionContext) => {
+                return await callWithDiagnosticsAndTelemetryHandling(actionContext, { type: 'webviewAction', name: 'submitScaffoldPlanApproval' }, async (context: CopilotOnRailsContext) => {
+                    if (!(await this.trySubmitPlanApproval(context, autopilot))) {
+                        return;
+                    }
 
-                suppressTrackedViewCloseOnce();
-                this.recordPlanTelemetry(context);
-                this.panel.dispose();
+                    suppressTrackedViewCloseOnce();
+                    this.recordPlanTelemetry(context);
+                    this.panel.dispose();
 
-                openLoadingView({
-                    stage: 0,
-                    title: vscode.l10n.t('Scaffolding your project…'),
-                    message: vscode.l10n.t('Copilot is creating your project files. For progress please view the Copilot chat.'),
-                    showNeedHelp: true,
+                    openLoadingView({
+                        stage: 0,
+                        title: vscode.l10n.t('Scaffolding your project…'),
+                        message: vscode.l10n.t('Copilot is creating your project files. For progress please view the Copilot chat.'),
+                        showNeedHelp: true,
+                    });
                 });
             });
-        });
+        } finally {
+            this._isApprovingPlan = false;
+        }
     }
 
     private recordPlanTelemetry(context: CopilotOnRailsContext): void {

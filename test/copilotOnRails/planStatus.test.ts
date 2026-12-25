@@ -55,6 +55,30 @@ suite('planStatus', () => {
         assert.strictEqual(setProjectPlanExecutionMode(plan.join('\r\n'), 'guided'), expected.join('\r\n'));
     });
 
+    test('updates every unfenced execution mode row and keeps its indentation', () => {
+        assert.strictEqual(
+            setProjectPlanExecutionMode('# Plan\n**Execution Mode**: auto\nText\n  **Execution Mode:** Auto\n', 'guided'),
+            '# Plan\n**Execution Mode**: guided\nText\n  **Execution Mode**: guided\n',
+        );
+    });
+
+    test('leaves an example in an indented fence unchanged', () => {
+        const example = '- Example:\n\n    ```markdown\n    **Execution Mode**: auto\n    ```\n';
+        assert.strictEqual(
+            setProjectPlanExecutionMode(`${example}**Execution Mode**: auto\n`, 'guided'),
+            `${example}**Execution Mode**: guided\n`,
+        );
+    });
+
+    test('updates a quoted front matter key', () => {
+        for (const key of ['"executionMode"', "'executionMode'"]) {
+            assert.strictEqual(
+                setProjectPlanExecutionMode(`---\n${key}: auto # previous run\n---\n`, 'guided'),
+                `---\n${key}: guided # previous run\n---\n`,
+            );
+        }
+    });
+
     test('adds a missing execution mode row next to the plan metadata', () => {
         for (const [plan, expected] of [
             ['# Plan\n**Status**: Planning\n**Mode**: NEW\nText', '# Plan\n**Status**: Planning\n**Mode**: NEW\n**Execution Mode**: guided\nText'],

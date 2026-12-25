@@ -107,6 +107,7 @@ suite('Copilot on Rails scaffold plan approval', () => {
         });
         // Without a folder, approval skips the agent file download and the request limit prompt.
         override(vscode.workspace, 'workspaceFolders', undefined);
+        override(vscode.workspace, 'workspaceFile', vscode.Uri.joinPath(folder, 'test.code-workspace'));
         override(vscode.workspace, 'findFiles', async () => []);
         override(vscode.workspace, 'getConfiguration', () => ({
             get: () => undefined,
@@ -173,6 +174,22 @@ suite('Copilot on Rails scaffold plan approval', () => {
         assert.strictEqual(await approve(planWithStatus, true), false);
         assert.strictEqual(await readPlan(), planWithStatus);
         assert.strictEqual(Buffer.from(await fs.readFile(otherUri)).toString('utf-8'), otherPlan);
+    });
+
+    test('ignores a second approval while the first is in progress', async () => {
+        let writesFromSecondApproval: number | undefined;
+        acceptRequest = false;
+        onRequest = async (view) => {
+            const writesBefore = selfWrites.length;
+            await view['approvePlan'](false);
+            writesFromSecondApproval = selfWrites.length - writesBefore;
+        };
+        await fs.writeFile(planUri, Buffer.from(planWithStatus, 'utf-8'));
+        controller = new ScaffoldPlanViewController(parseScaffoldPlanMarkdown(planWithStatus), planUri, (content) => selfWrites.push(content));
+        await controller['approvePlan'](true);
+        controller.panel.dispose();
+        assert.strictEqual(writesFromSecondApproval, 0);
+        assert.strictEqual(await readPlan(), planWithStatus);
     });
 
     test('reports the setup error when restoring the plan also fails', async () => {
