@@ -86,8 +86,8 @@ export function parseServerResourceId(resourceId: string): ParsedServerResourceI
     const [, subscriptionId, resourceGroup, provider, serverName] = match;
     // These fields become SDK resource paths, so reject URL syntax and path-navigation segments.
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(subscriptionId)
-        || !/^[A-Za-z0-9_()][A-Za-z0-9_.()-]{0,89}$/.test(resourceGroup)
-        || resourceGroup.includes('..')
+        || /[^\p{L}\p{Nd}_.()-]/u.test(resourceGroup)
+        || resourceGroup.length > 90
         || resourceGroup.endsWith('.')
         || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(serverName)) {
         return undefined;
