@@ -79,13 +79,24 @@ export function firewallApiVersion(kind: SupportedServerKind): string {
  * something entirely different.
  */
 export function parseServerResourceId(resourceId: string): ParsedServerResourceId | undefined {
-    const match = /^\/subscriptions\/([^/]+)\/resourceGroups\/([^/]+)\/providers\/([^/]+\/[^/]+)\/([^/]+)$/i.exec(resourceId.trim());
+    const match = /^\/subscriptions\/([^/]+)\/resourceGroups\/([^/]+)\/providers\/([^/]+\/[^/]+)\/([^/]+)$/i.exec(resourceId);
     if (!match) {
         return undefined;
     }
     const [, subscriptionId, resourceGroup, provider, serverName] = match;
+    // These fields become SDK resource paths, so reject URL syntax and path-navigation segments.
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(subscriptionId)
+        || !/^[A-Za-z0-9_()][A-Za-z0-9_.()-]{0,89}$/.test(resourceGroup)
+        || resourceGroup.includes('..')
+        || resourceGroup.endsWith('.')
+        || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(serverName)) {
+        return undefined;
+    }
     const kind = PROVIDER_TO_KIND.get(provider.toLowerCase());
-    return kind ? { subscriptionId, resourceGroup, serverName, kind } : undefined;
+    if (!kind || (kind !== 'sql-server' && serverName.length < 3)) {
+        return undefined;
+    }
+    return { subscriptionId, resourceGroup, serverName, kind };
 }
 
 export type ClientIpRejection = 'malformed' | 'unspecified' | 'broadcast';

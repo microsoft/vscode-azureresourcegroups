@@ -41,12 +41,12 @@ suite('migrationFirewallRules', () => {
     suite('parseServerResourceId', () => {
         test('recognizes the three supported server kinds', () => {
             assert.strictEqual(parseServerResourceId(pgServerId)?.kind, 'postgresql-flexible');
-            assert.strictEqual(parseServerResourceId('/subscriptions/s/resourceGroups/rg/providers/Microsoft.DBforMySQL/flexibleServers/my')?.kind, 'mysql-flexible');
-            assert.strictEqual(parseServerResourceId('/subscriptions/s/resourceGroups/rg/providers/Microsoft.Sql/servers/sql')?.kind, 'sql-server');
+            assert.strictEqual(parseServerResourceId('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.DBforMySQL/flexibleServers/mysql')?.kind, 'mysql-flexible');
+            assert.strictEqual(parseServerResourceId('/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.Sql/servers/sql')?.kind, 'sql-server');
         });
 
         test('is case insensitive on the provider segment', () => {
-            assert.strictEqual(parseServerResourceId('/subscriptions/s/resourcegroups/rg/providers/microsoft.dbforpostgresql/flexibleservers/pg')?.kind, 'postgresql-flexible');
+            assert.strictEqual(parseServerResourceId('/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/rg/providers/microsoft.dbforpostgresql/flexibleservers/pg-app')?.kind, 'postgresql-flexible');
         });
 
         test('extracts subscription, resource group and server name', () => {
@@ -68,6 +68,21 @@ suite('migrationFirewallRules', () => {
             assert.strictEqual(parseServerResourceId('not-an-arm-id'), undefined);
             // A child resource id must not be accepted as a server id.
             assert.strictEqual(parseServerResourceId(`${pgServerId}/firewallRules/some-rule`), undefined);
+        });
+
+        test('rejects URL delimiters, encoded separators, whitespace, and dot segments', () => {
+            for (const bad of [
+                `${pgServerId}?x=`,
+                `${pgServerId}#fragment`,
+                `${pgServerId}&x=`,
+                pgServerId.replace('rg-app', 'rg%2fapp'),
+                pgServerId.replace('rg-app', 'rg app'),
+                pgServerId.replace('rg-app', '..'),
+                pgServerId.replace('pg-app', 'pg..app'),
+                pgServerId.replace('00000000-0000-0000-0000-000000000000', '00000000?x=-0000-0000-000000000000'),
+            ]) {
+                assert.strictEqual(parseServerResourceId(bad), undefined, `expected "${bad}" to be rejected`);
+            }
         });
     });
 

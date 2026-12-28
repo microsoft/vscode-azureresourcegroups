@@ -29,6 +29,16 @@ suite('migrationFirewallAccess guards', () => {
             assert.deepStrictEqual(outcome, { status: 'refused', reason: 'unsupportedServer' });
         });
 
+        test('refuses a query-delimited server ID', async () => {
+            const outcome = await openMigrationAccess(context, {
+                serverResourceId: `${pgServerId}?x=`,
+                clientIp: '20.30.40.50',
+                sessionId: 'sess',
+                reason: 'test',
+            });
+            assert.deepStrictEqual(outcome, { status: 'refused', reason: 'unsupportedServer' });
+        });
+
         test('refuses the wildcard address that would open the server to everything', async () => {
             const outcome = await openMigrationAccess(context, {
                 serverResourceId: pgServerId,
@@ -66,6 +76,14 @@ suite('migrationFirewallAccess guards', () => {
         test('refuses a server kind it does not manage', async () => {
             const outcome = await closeMigrationAccess(context, {
                 serverResourceId: '/subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/sa',
+                ruleName: 'cor-tempmigration-sess-1700000000',
+            });
+            assert.deepStrictEqual(outcome, { status: 'refused', reason: 'unsupportedServer' });
+        });
+
+        test('refuses a query-delimited server ID', async () => {
+            const outcome = await closeMigrationAccess(context, {
+                serverResourceId: `${pgServerId}?x=`,
                 ruleName: 'cor-tempmigration-sess-1700000000',
             });
             assert.deepStrictEqual(outcome, { status: 'refused', reason: 'unsupportedServer' });

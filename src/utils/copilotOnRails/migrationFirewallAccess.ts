@@ -18,6 +18,7 @@ import {
     MAX_LEASES,
     MigrationAccessLease,
     parseServerResourceId,
+    ParsedServerResourceId,
     readPublicNetworkAccess,
     SupportedServerKind,
     validateClientIp,
@@ -85,8 +86,17 @@ function getStatusCode(error: unknown): number | undefined {
     return undefined;
 }
 
-function ruleResourceId(serverResourceId: string, ruleName: string): string {
-    return `${serverResourceId}/firewallRules/${ruleName}`;
+function canonicalServerResourceId(server: ParsedServerResourceId): string {
+    const providerAndType: Readonly<Record<SupportedServerKind, string>> = {
+        'postgresql-flexible': 'Microsoft.DBforPostgreSQL/flexibleServers',
+        'mysql-flexible': 'Microsoft.DBforMySQL/flexibleServers',
+        'sql-server': 'Microsoft.Sql/servers',
+    };
+    return `/subscriptions/${server.subscriptionId}/resourceGroups/${server.resourceGroup}/providers/${providerAndType[server.kind]}/${server.serverName}`;
+}
+
+function ruleResourceId(server: ParsedServerResourceId, ruleName: string): string {
+    return `${canonicalServerResourceId(server)}/firewallRules/${ruleName}`;
 }
 
 // #region lease store
@@ -168,10 +178,11 @@ export async function openMigrationAccess(context: IActionContext, input: OpenAc
 
     const apiVersion = firewallApiVersion(parsed.kind);
     const operations = getOperations();
+    const serverId = canonicalServerResourceId(parsed);
 
     let serverProperties: unknown;
     try {
-        serverProperties = await operations.getServerProperties(context, subscription, input.serverResourceId, apiVersion);
+        serverProperties = await operations.getServerProperties(context, subscription, serverId, apiVersion);
     } catch (error) {
         return { status: 'refused', reason: 'serverUnreadable', detail: parseError(error).message };
     }
@@ -198,7 +209,7 @@ export async function openMigrationAccess(context: IActionContext, input: OpenAc
     const ruleName = buildTempRuleName(input.sessionId, expiresAt);
 
     const lease: MigrationAccessLease = {
-        serverResourceId: input.serverResourceId,
+        serverResourceId: serverId,
         serverKind: parsed.kind,
         subscriptionId: parsed.subscriptionId,
         ruleName,
@@ -211,12 +222,12 @@ export async function openMigrationAccess(context: IActionContext, input: OpenAc
 
     await addLease(lease);
     try {
-        await operations.putFirewallRule(context, subscription, ruleResourceId(input.serverResourceId, ruleName), apiVersion, ipValidation.ip);
+        await operations.putFirewallRule(context, subscription, ruleResourceId(parsed, ruleName), apiVersion, ipValidation.ip);
     } catch (error) {
         const detail = parseError(error).message;
         // The create may have partially applied, so the rule's existence is unknown. Attempt an
         // immediate cleanup rather than waiting for the next activation.
-        const cleanup = await closeMigrationAccess(context, { serverResourceId: input.serverResourceId, ruleName });
+        const cleanup = await closeMigrationAccess(context, { serverResourceId: serverId, ruleName });
         if (cleanup.status !== 'closed') {
             // The lease stays, so reconciliation will retry. But the caller must be told a rule may
             // be outstanding and given its name — reporting "no firewall change was made" would be
@@ -261,7 +272,7 @@ export async function closeMigrationAccess(context: IActionContext, input: Close
     }
 
     try {
-        await getOperations().deleteFirewallRule(context, subscription, ruleResourceId(input.serverResourceId, input.ruleName), firewallApiVersion(parsed.kind));
+        await getOperations().deleteFirewallRule(context, subscription, ruleResourceId(parsed, input.ruleName), firewallApiVersion(parsed.kind));
     } catch (error) {
         // The lease is deliberately retained so reconciliation retries on the next activation.
         return { status: 'failed', ruleName: input.ruleName, detail: parseError(error).message };
