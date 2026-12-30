@@ -17,6 +17,7 @@ const context = {} as unknown as IActionContext;
 
 interface Recorder {
     ops: MigrationFirewallOperations;
+    gets: string[];
     puts: { ruleResourceId: string; ip: string }[];
     deletes: string[];
     /** Leases visible at the moment `putFirewallRule` was entered, to prove write-before-create ordering. */
@@ -29,13 +30,17 @@ interface Recorder {
  */
 function recorder(options: { properties?: unknown; failPut?: boolean; failDelete?: boolean } = {}): Recorder {
     const state: Recorder = {
+        gets: [],
         puts: [],
         deletes: [],
         leasesAtPut: -1,
         ops: undefined as unknown as MigrationFirewallOperations,
     };
     state.ops = {
-        getServerProperties: async () => options.properties,
+        getServerProperties: async (_c, _s, serverResourceId) => {
+            state.gets.push(serverResourceId);
+            return options.properties;
+        },
         putFirewallRule: async (_c, _s, ruleResourceId, _a, ip) => {
             state.leasesAtPut = mf().readLeases().length;
             state.puts.push({ ruleResourceId, ip });
@@ -128,15 +133,20 @@ suite('migrationFirewallAccess', () => {
         test('creates a single-IP rule and records a lease', async () => {
             const fake = recorder({ properties: ENABLED });
             mf().setOverrideOperations(fake.ops);
+            const mixedCaseServerId = serverId(subscriptionId).replace(
+                'Microsoft.DBforPostgreSQL/flexibleServers',
+                'microsoft.dbforpostgresql/flexibleservers',
+            );
 
-            const outcome = await mf().open(context, input(subscriptionId));
+            const outcome = await mf().open(context, input(subscriptionId, { serverResourceId: mixedCaseServerId }));
 
             assert.strictEqual(outcome.status, 'opened');
             const ruleName = outcome.status === 'opened' ? outcome.lease.ruleName : '';
             assert.ok(isTempRuleName(ruleName), `"${ruleName}" should satisfy the rule grammar`);
+            assert.deepStrictEqual(fake.gets, [serverId(subscriptionId)], 'server reads must use a canonical resource ID');
             assert.strictEqual(fake.puts.length, 1);
             assert.strictEqual(fake.puts[0].ip, '20.30.40.50');
-            assert.ok(fake.puts[0].ruleResourceId.endsWith(`/firewallRules/${ruleName}`));
+            assert.strictEqual(fake.puts[0].ruleResourceId, `${serverId(subscriptionId)}/firewallRules/${ruleName}`);
 
             const leases = mf().readLeases();
             assert.strictEqual(leases.length, 1);
