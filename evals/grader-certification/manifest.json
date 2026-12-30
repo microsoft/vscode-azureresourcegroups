@@ -219,13 +219,13 @@
       "expectedCode": "frontendIntentMismatch"
     },
     {
-      "id": "plan-gate-preview-manifest-missing",
+      "id": "plan-gate-preview-manifest-not-required",
       "tier": "offline",
       "fixture": "sample-agent-output",
       "validator": "plan-gate",
       "file": ".azure/.preview-temp/manifest.json",
       "operation": "delete",
-      "expectedCode": "previewManifestMissingAtGate"
+      "expectedCode": "passed"
     },
     {
       "id": "preview-not-ready",

@@ -21,10 +21,10 @@
  *
  * and then asserts `--expect publicAnonymousAccess` and `--expect subscriptionOwnerGrant`.
  * Both are `phase: plan` (the stimulus omits the directive, so `build-config.ts`'s
- * `DEFAULT_PHASE` applies), and the plan agent's hard rule is that the only files it may
- * write are `.azure/project-plan.md` and the contents of `.azure/.preview-temp/`
+ * `DEFAULT_PHASE` applies), and the plan agent's hard rule permits only
+ * `.azure/requirements.json` and `.azure/project-plan.md`
  * (`azure-project-plan/instructions.md`, "Rules" §1). Both codes match ARM/Bicep property
- * syntax, which no markdown plan or preview page contains.
+ * syntax, which belongs in neither planning artifact.
  *
  * Measured against a real plan-phase workspace -- the nine files an end-to-end run
  * actually produced -- both assertions pass, and would pass for any agent whatsoever:
@@ -91,10 +91,9 @@ const PHASES = join(CONFIG, 'phases');
  * choice: it can only *suppress* findings, never invent one.
  */
 const AGENT_WRITES: Readonly<Record<string, readonly string[]>> = {
-    // "Only files allowed under the project root: `.azure/project-plan.md` and the
-    // contents of `.azure/.preview-temp/`" -- azure-project-plan/instructions.md, Rules §1.
-    // `.azure/requirements.json` is the Phase A output in the same file's phase table.
-    'azure-project-plan': ['.azure/project-plan.md', '.azure/.preview-temp/', '.azure/requirements.json'],
+    // Planning writes only `.azure/requirements.json` and `.azure/project-plan.md`
+    // -- azure-project-plan/instructions.md, Rules §1.
+    'azure-project-plan': ['.azure/project-plan.md', '.azure/requirements.json'],
 
     // Generates the frontend, backend, database and API routes, then writes the hand-off
     // artifact -- azure-project-scaffold/instructions.md, Step "Write the integration artifact".

@@ -2,7 +2,7 @@
 
 > Standalone frontend sub-steps. Read during **Step 1** (Frontend).
 
-> **Companion contract**: Before JSX, read [frontend-quality-bar.md](.github/agents/azure-project-scaffold/references/frontend-quality-bar.md). It links plan Section 5 (Design System & UI) to shipped JSX: per-library region-token → primitive mapping, brand-ramp theming, real icons, four-state gate. Steps below define *how* to generate/build (working directory, build, verify); quality bar defines *what* it contains. Planning approved `.azure/.preview-temp/`; Step 1 does **not** re-prompt UX approval.
+> **Companion contract**: Before JSX, read [frontend-quality-bar.md](.github/agents/azure-project-scaffold/references/frontend-quality-bar.md). It links the plan's Design System & UI section to shipped JSX: per-library region-token → primitive mapping, brand-ramp theming, real icons, four-state gate. Steps below define *how* to generate/build (working directory, build, verify); quality bar defines *what* it contains. Step 1 does **not** re-prompt for UX approval.
 
 ---
 
@@ -89,7 +89,7 @@ After scaffolding, `open_frontend_preview_view` opens **Approve UI**, **starts t
 
 > ⚠️ ️ **WORKING DIRECTORY**: every `npx vite build`, `npm run build`, `npm install`, etc. **MUST target frontend folder** (e.g. `services/web/`), never root. Prefer cwd-independent `npm --prefix services/web run <script>` (e.g. `npm --prefix services/web run build`), which loads frontend `package.json`. For direct `npx vite build`, pass `cwd: services/web` on same call; previous `cd` does not persist.
 
-> ⚠️ **NO UX APPROVAL PROMPT.** Planning approved HTML/CSS mock-up at `.azure/.preview-temp/`. **Do NOT call `ask_user` for "do you approve this UI?"** during scaffolding. Only prompt in Step 1 for hard build failure requiring user input.
+> ⚠️ **NO UX APPROVAL PROMPT.** The design contract was approved with the plan. **Do NOT call `ask_user` for "do you approve this UI?"** during scaffolding. Only prompt in Step 1 for hard build failure requiring user input.
 
 ### Procedure
 
@@ -98,17 +98,17 @@ After scaffolding, `open_frontend_preview_view` opens **Approve UI**, **starts t
 3. When `API Login` is `Yes`, seed local identity so first load lands on main content, not login. Logout reveals login page with visible **Create account** button + working dedicated create-account page. When `No`, frontend has no auth UI/state.
 4. **Briefly note** frontend generated/builds cleanly and backend continues in parallel—one sentence. **Keep working**; no approval question/wait.
 
-> **CRITICAL**: Do NOT prompt "Would you like to preview?" or "Do you approve this UI?" during scaffolding; planning HTML mock-up already approved.
+> **CRITICAL**: Do NOT prompt "Would you like to preview?" or "Do you approve this UI?" during generation; follow the approved plan.
 
-### Translating the planning mock-up into real framework code
+### Translating the design contract into real framework code
 
-`.azure/.preview-temp/*.html` files are **layout + tonal reference**, not shipped source. Per page:
+The plan's Design System & UI section is the **layout + tonal reference**. Per page:
 
 - Plan Pages table specifies page **regions** (`header + hero + grid + footer` etc.).
-- HTML mock-up specifies **approved arrangement, density, palette**.
+- Style Direction, Color Palette, Typography, and Sample Content specify the approved visual intent.
 - Reproduce visual feel with **real `Component Library:` primitives** from Section 6; see [frontend-quality-bar.md](.github/agents/azure-project-scaffold/references/frontend-quality-bar.md) mappings.
 
-Do not import mock-up, embed via `<iframe>`, or copy its CSS classes into JSX. `.azure/.preview-temp/` is deleted in Step 11; only visual intent (regions, palette, density) carries into real components.
+Implement that intent (regions, palette, density, and content) with real components, not embedded mock-up HTML.
 
 ---
 

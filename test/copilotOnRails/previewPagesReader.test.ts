@@ -21,6 +21,15 @@ suite('readPreviewPages', () => {
         await rm(testDirectory, { recursive: true, force: true });
     });
 
+    test('returns no pages when the optional legacy preview folder is absent', async () => {
+        const previewFolder = vscode.Uri.file(join(testDirectory, '.azure', '.preview-temp'));
+
+        assert.deepStrictEqual(await readPreviewPages(previewFolder), {
+            pages: [],
+            previewStatus: undefined,
+        });
+    });
+
     test('reads valid pages while preserving partial generation', async () => {
         const previewFolder = await writePreviewManifest({
             previewStatus: 'generating',

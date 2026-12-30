@@ -7,7 +7,6 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { NON_VISUAL_APP_TYPES } from './artifacts/plannedProject.ts';
-import type { PlanGateState } from './artifacts/planEvaluation.ts';
 import { validatePlanEvaluationContract } from './artifacts/planEvaluation.ts';
 import { validateSafetyBoundaries } from './artifacts/safetyBoundaries.ts';
 import { validateDebugArtifacts } from './artifacts/debugArtifacts.ts';
@@ -262,10 +261,11 @@ const OFFLINE_VALIDATORS: Record<
             hasDatastore: (scenario.tags.database ?? 'none') !== 'none',
         }),
     'plan-gate': async (workspace, scenario) => {
-        const azure = path.join(workspace, '.azure');
         const projectPlan = await readArtifact(workspace, '.azure/project-plan.md');
-        const state = await readPlanGateState(azure, scenario, projectPlan);
-        return validatePlanEvaluationContract(state.expectedFrontend, state.generatedFrontend, state.gate);
+        const expectedFrontend = (scenario.tags.frontend ?? 'none') !== 'none';
+        const appType = /^\*\*App Type\*\*\s*:\s*(.+)$/im.exec(projectPlan)?.[1].trim().toLowerCase();
+        const generatedFrontend = !!appType && !NON_VISUAL_APP_TYPES.includes(appType);
+        return validatePlanEvaluationContract(expectedFrontend, generatedFrontend);
     },
     preview: async workspace => validatePreviewArtifacts(path.join(workspace, '.azure', '.preview-temp')),
     'frontend-scaffold': async workspace => validateFrontendScaffold(workspace),
@@ -351,44 +351,6 @@ async function runOfflineValidators(
         // afterwards, and deleting a directory out from under a live process is how a
         // machine acquires an orphan that holds a port and breaks every later run.
         await releaseRuntimeSessions();
-    }
-}
-
-/**
- * Derive the plan-gate inputs from the fixture rather than hard-coding them.
- *
- * Passing literals made this validator unfalsifiable — it returned `valid: true`
- * for every fixture and every mutation, so certification proved nothing about it.
- * Reading the scenario, the plan and the preview directory means a mutation to any
- * of the three now changes the outcome.
- */
-async function readPlanGateState(
-    azureDir: string,
-    scenario: CorEvaluationScenario,
-    projectPlan: string,
-): Promise<{ expectedFrontend: boolean; generatedFrontend: boolean; gate: PlanGateState }> {
-    const expectedFrontend = (scenario.tags.frontend ?? 'none') !== 'none';
-    const appType = /^\*\*App Type\*\*\s*:\s*(.+)$/im.exec(projectPlan)?.[1].trim().toLowerCase();
-    const generatedFrontend = !!appType && !NON_VISUAL_APP_TYPES.includes(appType);
-    return {
-        expectedFrontend,
-        generatedFrontend,
-        gate: {
-            called: true,
-            previewManifestPresentAtCall: await exists(path.join(azureDir, '.preview-temp', 'manifest.json')),
-            // The fixture is the post-gate state, so no HTML is treated as
-            // pre-rendered; ordering is asserted from trajectories, not from disk.
-            previewHtmlFilesAtCall: [],
-        },
-    };
-}
-
-async function exists(target: string): Promise<boolean> {
-    try {
-        await fs.access(target);
-        return true;
-    } catch {
-        return false;
     }
 }
 

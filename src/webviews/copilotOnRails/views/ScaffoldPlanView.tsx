@@ -106,9 +106,7 @@ function buildFeedbackPrompt(items: FeedbackItem[], freeform: string): string {
 
 export const ScaffoldPlanView = (): JSX.Element => {
     const [plan, setPlan] = useState<ScaffoldPlanData | null>(null);
-    // HTML/CSS preview pages pushed from the controller via `setPreviewPages`.
-    // Lives outside `plan` because it's driven by a file-system watcher on
-    // `.azure/.preview-temp/`, not by the plan markdown.
+    // Legacy preview pages come from the preview-folder watcher, not plan markdown.
     const [previewPages, setPreviewPages] = useState<PreviewPage[]>([]);
     const [feedbackItems, setFeedbackItems] = useState<FeedbackItem[]>([]);
     const [freeformDraft, setFreeformDraft] = useState('');
@@ -182,9 +180,9 @@ export const ScaffoldPlanView = (): JSX.Element => {
                 }
             } else if (message?.command === 'setPreviewPages') {
                 setPreviewPages(Array.isArray(message.pages) ? message.pages as PreviewPage[] : []);
-                if (typeof message.previewStatus === 'string') {
-                    setPreviewStatus(message.previewStatus as PreviewStatus);
-                }
+                setPreviewStatus(message.previewStatus === 'generating' || message.previewStatus === 'ready'
+                    ? message.previewStatus
+                    : undefined);
             } else if (message?.command === 'revisionInProgress') {
                 setIsAwaitingRevision(true);
                 setDrawerOpen(false);
