@@ -66,6 +66,8 @@ native `URL` constructor without a base URL, checks the scheme and credentials, 
 representation and then open the original string.
 Unsupported deployment endpoint strings remain inert report text. Validate external-open messages again
 in the extension before calling `vscode.env.openExternal`; webview-side validation alone is insufficient.
+Endpoint anchors use VS Code's native webview link handling and trusted-domain confirmation. Do not
+also post an external-open message for the same click: that bypasses the prompt and opens the URL twice.
 This scheme validation does not establish host trust and must not be used as an authenticated-request or
 Cloud Shell endpoint policy. Preserve loopback preview servers and remote port-forwarded HTTP(S) URLs.
 
